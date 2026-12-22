@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>항생제 키우기 · 지송 오락실</title>
+    <link rel="icon" href="/antibiotics/icon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="/"
+          ><strong aria-hidden="true">←</strong>게임 목록</a
+        >
+        <div class="toolbar">
+          <button id="book" type="button">도감</button>
+          <button id="sound" type="button" aria-pressed="false">
+            소리 꺼짐
+          </button>
+          <button id="pause" type="button" aria-label="일시정지">Ⅱ</button>
+        </div>
+      </header>
+      <section class="hud" aria-label="진행 상황">
+        <div class="row">
+          <span id="hearts" role="img"></span>
+          <strong id="cured"></strong>
+          <span id="score"></span>
+        </div>
+        <div class="gauge" id="gauge">
+          <span>내성</span>
+          <div><i></i></div>
+        </div>
+      </section>
+      <section id="arena">
+        <canvas id="board" aria-hidden="true"></canvas>
+        <div id="labels"></div>
+        <div id="combo" hidden></div>
+        <div id="stun" hidden>처방 정정 중…</div>
+      </section>
+      <p id="feedback" role="status"></p>
+      <section id="hand" aria-label="약장"></section>
+      <footer>
+        공부용 게임이에요. 실제 처방은 지역 감수성과 환자를 따라요.
+      </footer>
+    </main>
+    <dialog id="overlay" aria-labelledby="heading">
+      <div id="content"></div>
+    </dialog>
+    <script type="module" src="/src/play.js"></script>
+  </body>
+</html>

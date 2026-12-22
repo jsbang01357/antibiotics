@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "antibiotics",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // The arcade home owns games.jisong.dev. This route takes only the game.
+  "routes": [
+    { "pattern": "games.jisong.dev/antibiotics*", "zone_name": "jisong.dev" },
+  ],
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "drop-trailing-slash",
+  },
+}

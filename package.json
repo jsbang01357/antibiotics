@@ -1,0 +1,28 @@
+{
+  "name": "antibiotics",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "simulate": "node src/simulate.js",
+    "test:e2e": "playwright test",
+    "format": "prettier --write src tests *.ts *.json *.html README.md",
+    "preview": "npm run build && wrangler dev --port 8789",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "galmuri": "2.40.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.10.0",
+    "prettier": "^3.10.1",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.2",
+    "vitest": "^4.0.8",
+    "wrangler": "^4.170.0"
+  }
+}
