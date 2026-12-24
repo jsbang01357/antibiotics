@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+// @ts-expect-error The game is plain JavaScript.
+import * as data from "../../src/data.js";
+// @ts-expect-error The game is plain JavaScript.
+import { grade, items, right, tested, units } from "../../src/cases.js";
+// @ts-expect-error The game is plain JavaScript.
+import * as learn from "../../src/learn.js";
+
+const { drugs, germs, stages, preferred } = data;
+const day = 24 * 60 * 60 * 1000;
+const now = new Date("2026-12-24T10:00:00").getTime();
+
+describe("first-line drugs", () => {
+  // Copied by hand from the study chapters, not from data.js.
+  it.each([
+    ["pyogenes", "penG amox"],
+    ["mssa", "naf cefaz"],
+    ["pneumo", "amox"],
+    ["ecoli", "cipro ctx"],
+    ["entero", "amox"],
+    ["legio", "levo azi"],
+    ["gono", "ctx"],
+    ["chla", "doxy"],
+    ["chla:pregnant", "azi"],
+    ["syph", "penG"],
+    ["syph:allergy", "doxy"],
+    ["tsutsu", "doxy azi"],
+    ["campy", "azi"],
+    ["typhi", "cipro ctx azi"],
+    ["stec", "rest"],
+    ["cdiff", "vanc"],
+    ["tetani", "metro"],
+    ["mrsa", "vanc"],
+    ["pseudo", "ptz cefep"],
+    ["pcp", "tmp"],
+    ["vre", "lzd"],
+    ["listeria", "amox"],
+    ["listeria:allergy", "tmp"],
+    ["mening", "ctx"],
+    ["ecoli:pregnant", "ctx"],
+    ["myco:child", "azi"],
+  ])("%s", (id, expected) => {
+    expect([...right(id)].sort()).toEqual(expected.split(" ").sort());
+  });
+
+  it("always work on their germ and are in every stage's hand", () => {
+    for (const [id, germ] of Object.entries<any>(germs))
+      for (const drug of germ.first) expect(germ.works, id).toContain(drug);
+    for (const stage of stages)
+      for (const germ of stage.germs)
+        expect(germs[germ].first, `${stage.title}: ${germ}`).toContain(
+          preferred(germ, stage.hand)[0],
+        );
+  });
+
+  it("tells first choice, alternative, forbidden and useless apart", () => {
+    expect(grade("chla", "doxy")).toBe("first");
+    expect(grade("chla", "azi")).toBe("other");
+    expect(grade("chla:pregnant", "doxy")).toBe("banned");
+    expect(grade("stec", "cipro")).toBe("banned");
+    expect(grade("mrsa", "naf")).toBe("none");
+  });
+});
+
+describe("cases", () => {
+  it("cover every germ once and never repeat a sentence", () => {
+    expect(units.flat().sort()).toEqual(Object.keys(items).sort());
+    for (const id of Object.keys(germs)) expect(items[id]).toBeTruthy();
+    const all = Object.values<any>(items).flatMap((item) => [
+      ...item.learn,
+      ...(item.test ?? []),
+    ]);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("gives all three tests the same items with new cases", () => {
+    const [pre, post, week] = learn.testNames.map((name: string) =>
+      learn.createTest(name, 3),
+    );
+    const ids = (list: any[]) => list.map((q) => q.id).sort();
+    expect(tested).toHaveLength(20);
+    expect(ids(post)).toEqual(ids(pre));
+    expect(ids(week)).toEqual(ids(pre));
+    const texts = [...pre, ...post, ...week].map((q) => q.text);
+    expect(new Set(texts).size).toBe(60);
+  });
+
+  it("does not name the first-line drug in the question", () => {
+    for (const [id, item] of Object.entries<any>(items))
+      for (const text of [...item.learn, ...(item.test ?? [])])
+        for (const drug of right(id))
+          expect(text, id).not.toMatch(new RegExp(drugs[drug].name, "i"));
+  });
+});
+
+describe("drill", () => {
+  it("asks new items twice with different cases", () => {
+    const drill = learn.createDrill(units[0], [], 1);
+    const texts: string[] = [];
+    while (learn.question(drill)) {
+      const { id, text } = learn.question(drill);
+      texts.push(text);
+      learn.answer(drill, right(id)[0]);
+    }
+    expect(texts).toHaveLength(units[0].length * 2);
+    expect(new Set(texts).size).toBe(texts.length);
+  });
+
+  it("brings a missed item back after a few others", () => {
+    const drill = learn.createDrill(units[3], [], 2);
+    const { id } = learn.question(drill);
+    expect(learn.answer(drill, "lzd")).toMatchObject({
+      ok: false,
+      done: false,
+    });
+    const later: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const q = learn.question(drill);
+      later.push(q.id);
+      learn.answer(drill, right(q.id)[0]);
+    }
+    expect(later.slice(0, 4)).not.toContain(id);
+    expect(later[4]).toBe(id);
+    expect(learn.remaining(drill)).toBeGreaterThan(0);
+  });
+});
+
+describe("schedule", () => {
+  it("waits 1, 7, 21 days and starts over after a miss", () => {
+    let memory: any = learn.remember({}, "mrsa", true, now);
+    const wait = () => Math.round((memory.mrsa.due - now) / day);
+    expect(learn.dueItems(memory, now)).toEqual([]);
+    // Due from midnight, so an evening learner can review the next morning.
+    expect(
+      learn.dueItems(memory, new Date("2026-12-25T00:01:00").getTime()),
+    ).toEqual(["mrsa"]);
+    memory = learn.remember(memory, "mrsa", true, now);
+    expect(wait()).toBe(7 - 0);
+    memory = learn.remember(memory, "mrsa", true, now);
+    expect(wait()).toBe(21);
+    memory = learn.remember(memory, "mrsa", false, now);
+    expect(memory.mrsa.level).toBe(0);
+  });
+
+  it("walks through pre-test, units, test, and the test a week later", () => {
+    const course: any = {
+      tests: {},
+      learned: stages.map(() => false),
+      memory: {},
+    };
+    const stars: number[] = stages.map(() => 0);
+    const next = (at = now) =>
+      learn.nextStep(course, (i: number) => stars[i], stages.length, at);
+    expect(next()).toEqual({ type: "test", name: "pre" });
+    course.tests.pre = { at: now };
+    expect(next()).toEqual({ type: "learn", unit: 0 });
+    course.learned[0] = true;
+    expect(next()).toEqual({ type: "play", unit: 0 });
+    course.learned.fill(true);
+    stars.fill(1);
+    expect(next()).toEqual({ type: "test", name: "post" });
+    course.tests.post = { at: now };
+    expect(next().type).toBe("rest");
+    // The later test comes before reviews, which would inflate its score.
+    course.memory = learn.remember({}, "mrsa", true, now);
+    expect(next(now + 2 * day).type).toBe("review");
+    expect(next(now + 7 * day)).toEqual({ type: "test", name: "week" });
+  });
+
+  it("mixes earlier weak items into the next unit", () => {
+    let memory: any = {};
+    for (const id of units[0]) memory = learn.remember(memory, id, true, now);
+    const mixed = learn.warmups(memory, { pneumo: 6 }, units[1]);
+    expect(mixed[0]).toBe("pneumo");
+    expect(mixed).toHaveLength(3);
+  });
+});

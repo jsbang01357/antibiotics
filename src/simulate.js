@@ -1,5 +1,5 @@
 // Bots play every stage. Run with `npm run simulate`.
-import { answers, endless, stages } from "./data.js";
+import { answers, endless, preferred, stages } from "./data.js";
 import {
   canFire,
   choosePerk,
@@ -11,25 +11,30 @@ import {
   tick,
 } from "./game.js";
 
+/** First-line drug, or any other that works while that one reloads. */
+const knows = (s, t) =>
+  [
+    ...preferred(t.germ, s.hand, t.host),
+    ...answers(t.germ, s.hand, t.host),
+  ].find((d) => canFire(s, d));
+
 const bots = {
-  // Knows the table and picks the narrowest drug.
+  // Knows the first-line drugs.
   expert: {
     wait: 1.3,
-    pick: (s, t) => answers(t.germ, s.hand).find((d) => canFire(s, d)),
+    pick: (s, t) => knows(s, t),
   },
   // Knows about three quarters of the table and thinks longer.
   student: {
     wait: 1.9,
     pick: (s, t, r) =>
-      r() < 0.75
-        ? answers(t.germ, s.hand).find((d) => canFire(s, d))
-        : s.hand[Math.floor(r() * s.hand.length)],
+      r() < 0.75 ? knows(s, t) : s.hand[Math.floor(r() * s.hand.length)],
   },
   // Always reaches for the broadest drug that works.
   broad: {
     wait: 1.3,
     pick: (s, t) =>
-      answers(t.germ, s.hand)
+      answers(t.germ, s.hand, t.host)
         .reverse()
         .find((d) => canFire(s, d)),
   },

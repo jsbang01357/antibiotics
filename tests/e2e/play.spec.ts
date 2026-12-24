@@ -1,20 +1,32 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 // @ts-expect-error The game is plain JavaScript.
-import { answers, germs, stages } from "../../src/data.js";
+import { germs, hosts, preferred, stages } from "../../src/data.js";
+// @ts-expect-error The game is plain JavaScript.
+import { items, right } from "../../src/cases.js";
 
 const shots = process.env.SHOTS;
 const snap = (page: Page, name: string) =>
   shots ? page.screenshot({ path: `${shots}/${name}.png` }) : null;
 
 /** Reads the front label like a player would, then presses the right button. */
-async function playStage(page: Page, index: number, name = "") {
-  const hand = stages[index].hand;
+async function playStage(
+  page: Page,
+  index: number,
+  name = "",
+  until = async () => false,
+) {
+  const { hand } = stages[index];
   const table: Record<string, string> = {};
   for (const id of stages[index].germs)
-    for (const key of [germs[id].name, ...germs[id].cases])
-      table[key] = answers(id, hand)[0];
+    for (const [host, tag] of [
+      [null, ""],
+      ...Object.entries<any>(hosts).map(([k, v]) => [k, v.name]),
+    ])
+      for (const key of [germs[id].name, germs[id].look, ...germs[id].cases])
+        table[key + "|" + tag] = preferred(id, hand, host)[0];
   for (let i = 0; i < 1500; i++) {
+    if (await until()) return;
     const status = await page.evaluate((table) => {
       const dialog = document.querySelector<HTMLDialogElement>("#overlay")!;
       if (dialog.open) {
@@ -26,8 +38,9 @@ async function playStage(page: Page, index: number, name = "") {
       const front = document.querySelector(".label.front");
       if (!front || !document.querySelector("#stun")!.hasAttribute("hidden"))
         return "";
+      const tag = front.querySelector("em")?.textContent ?? "";
       const words = [...front.children].map((n) => n.textContent!);
-      const drug = words.map((w) => table[w]).find(Boolean)!;
+      const drug = words.map((w) => table[w + "|" + tag]).find(Boolean)!;
       const key = document.querySelector<HTMLElement>(`[data-drug="${drug}"]`)!;
       if (key.getAttribute("aria-disabled") === "true") return "";
       key.dispatchEvent(
@@ -97,6 +110,122 @@ test("가만히 있으면 지고 오답 노트가 나온다", async ({ page }) =
   await page.clock.runFor(60000);
   await expect(page.getByText("오답 노트")).toBeVisible();
   await snap(page, "7-lose");
+});
+
+const answerOf = Object.fromEntries(
+  Object.entries<any>(items).flatMap(([id, item]) =>
+    [...item.learn, ...(item.test ?? [])].map((text) => [text, right(id)[0]]),
+  ),
+);
+
+/** Answers the case on screen; `drug` overrides the right answer. */
+async function answerCase(page: Page, drug?: string) {
+  const text = await page.locator(".case").textContent();
+  await page.locator(`[data-pick="${drug ?? answerOf[text!]}"]`).click();
+}
+
+test("사전 문제부터 일주일 뒤 확인까지 코스가 이어진다", async ({ page }) => {
+  await page.goto("/antibiotics");
+  await page.clock.runFor(300);
+  await page.getByRole("button", { name: "사전 문제 20개" }).click();
+  await page.getByRole("button", { name: "시작", exact: true }).click();
+  await snap(page, "12-test");
+  for (let i = 0; i < 20; i++)
+    await answerCase(page, i < 15 ? "rest" : undefined);
+  await expect(page.locator(".strip b").first()).toHaveText(/\/20$/);
+  await expect(page.getByText("틀린 증례")).toHaveCount(0);
+  await snap(page, "13-pre-done");
+  await page.getByRole("button", { name: "1단계 시작" }).click();
+  await snap(page, "14-brief");
+  await page.getByRole("button", { name: /익히기 · 6문제/ }).click();
+  await answerCase(page, "lzd");
+  await expect(page.locator(".verdict")).toBeVisible();
+  await snap(page, "15-wrong");
+  await page.getByRole("button", { name: "다음" }).click();
+  for (let i = 0; i < 12; i++) {
+    if (await page.getByRole("heading", { name: "익히기 끝!" }).count()) break;
+    await answerCase(page);
+    await expect(page.locator(".verdict.good")).toBeVisible();
+    if (!i) await snap(page, "16-right");
+    await page.getByRole("button", { name: "다음" }).click();
+  }
+  await expect(page.getByRole("heading", { name: "익히기 끝!" })).toBeVisible();
+  await snap(page, "17-learned");
+
+  // Jump to the end of the course, then to the following days.
+  await page.evaluate(() => {
+    const key = "antibiotics:progress:v1";
+    const save = JSON.parse(localStorage.getItem(key)!);
+    save.course.learned = save.course.learned.map(() => true);
+    for (let i = 0; i < 7; i++) save.stages[i] = { stars: 1, score: 1 };
+    localStorage.setItem(key, JSON.stringify(save));
+  });
+  await page.reload();
+  await page.clock.runFor(300);
+  await page.getByRole("button", { name: "확인 문제 20개" }).click();
+  await page.getByRole("button", { name: "시작", exact: true }).click();
+  for (let i = 0; i < 20; i++)
+    await answerCase(page, i < 2 ? "lzd" : undefined);
+  await expect(page.locator(".stars")).toHaveText(/1[89]\/20/);
+  await expect(page.getByText("틀린 증례")).toBeVisible();
+  await snap(page, "18-post");
+  await page.clock.fastForward("24:00:00");
+  await page.reload();
+  await page.clock.runFor(300);
+  await page.getByRole("button", { name: "오늘 복습 3개" }).click();
+  for (let i = 0; i < 3; i++) {
+    await answerCase(page);
+    await page.getByRole("button", { name: "다음" }).click();
+  }
+  await expect(page.getByText("3개 중 3개를 바로 맞혔어요.")).toBeVisible();
+  await page.clock.fastForward(150 * 60 * 60 * 1000);
+  await page.reload();
+  await page.clock.runFor(300);
+  await snap(page, "19-week-menu");
+  await page.getByRole("button", { name: "일주일 뒤 확인 20개" }).click();
+  await page.getByRole("button", { name: "시작", exact: true }).click();
+  for (let i = 0; i < 20; i++) await answerCase(page);
+  await expect(page.locator(".stars")).toHaveText("20/20");
+});
+
+test("틀린 균을 모아 복습하고 금기 환자를 안내한다", async ({ page }) => {
+  await page.goto("/antibiotics?all");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "antibiotics:progress:v1",
+      JSON.stringify({ weak: { mrsa: 4, vre: 2, pcp: 2 } }),
+    ),
+  );
+  await page.reload();
+  await page.clock.runFor(300);
+  await page.getByRole("button", { name: /호흡기 외래/ }).click();
+  await page.getByText("소아", { exact: true }).scrollIntoViewIfNeeded();
+  await snap(page, "9-hosts");
+  await page.getByRole("button", { name: "목록", exact: true }).click();
+  await page.getByRole("button", { name: /오답 진료.*3종/ }).click();
+  await expect(page.getByText("VRE", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /오답 진료 시작/ }).click();
+  await page.clock.runFor(4000);
+  await expect(page.locator(".label").first()).toBeVisible();
+});
+
+test("패혈증은 배양 결과가 나오면 이름을 보여준다", async ({ page }) => {
+  await page.goto("/antibiotics?all");
+  await page.clock.runFor(300);
+  await page.getByRole("button", { name: /중환자실/ }).click();
+  await page.getByRole("button", { name: /진료 시작/ }).click();
+  await playStage(page, 5, "", async () => {
+    if (!(await page.getByText("배양 중…").count())) return false;
+    await page.clock.runFor(900);
+    await snap(page, "10-sepsis");
+    return true;
+  });
+  await page.clock.runFor(4200);
+  await expect(page.getByText("배양 중…")).toHaveCount(0);
+  await expect(
+    page.locator(".label", { hasText: "패혈증" }).first(),
+  ).toBeVisible();
+  await snap(page, "11-culture");
 });
 
 for (const [width, height] of [

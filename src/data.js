@@ -73,92 +73,108 @@ export const drugs = {
 export const germs = {
   pyogenes: {
     name: "S. pyogenes",
+    hosts: "allergy",
     ko: "A군 사슬알균",
     look: "그람양성 사슬",
     shape: "chain",
     stain: "pos",
     cases: ["사슬알균 인두염", "단독", "성홍열"],
+    first: "penG amox",
     works:
       "penG amox naf cefaz amc ctx cefep ptz mero levo vanc lzd clinda azi",
     weak: "doxy tmp",
-    tip: "페니실린 내성이 거의 없어요. 가장 좁은 Penicillin G로 충분해요.",
+    tip: "페니실린 내성이 거의 없어요. Penicillin G나 Amoxicillin이면 충분해요.",
   },
   mssa: {
     name: "S. aureus",
+    hosts: "allergy",
     ko: "황색포도알균 (MSSA)",
     look: "그람양성 포도송이",
     shape: "cluster",
     stain: "pos",
     cases: ["연조직염", "감염성 관절염", "화농성 근육염"],
+    first: "naf cefaz",
     works: "naf cefaz amc ctx cefep ptz mero levo vanc lzd clinda tmp azi",
     weak: "cipro doxy",
     tip: "페니실린 분해효소를 만들어 Amoxicillin은 안 들어요. Nafcillin이나 1세대 세파!",
   },
   pneumo: {
     name: "S. pneumoniae",
+    hosts: "allergy child",
     ko: "폐렴알균",
     look: "그람양성 쌍알균",
     shape: "diplo",
     stain: "pos",
     cases: ["폐렴", "급성 중이염", "부비동염"],
+    first: "amox",
     works: "amox amc ctx cefep ptz mero levo vanc lzd",
     weak: "penG naf cefaz clinda azi doxy tmp",
     tip: "귀와 코는 Amoxicillin. 페니실린과 마크롤라이드 내성이 늘고 있어요.",
   },
   ecoli: {
     name: "E. coli",
+    hosts: "pregnant child",
     ko: "대장균",
     look: "그람음성 막대",
     shape: "rod",
     stain: "neg",
     cases: ["방광염", "급성 신우신염", "담관염"],
+    first: "cipro ctx",
     works: "cefaz amc ctx cefep ptz mero cipro levo gent tmp",
     weak: "amox doxy",
     tip: "요로감염의 대표. 3세대 세파나 퀴놀론이 흔히 쓰여요.",
   },
   kleb: {
     name: "K. pneumoniae",
+    hosts: "allergy",
     ko: "폐렴막대균",
     look: "그람음성 막대 · 두꺼운 피막",
     shape: "capsule",
     stain: "neg",
     cases: ["간농양", "알코올 중독자 폐렴"],
+    first: "ctx cipro",
     works: "cefaz amc ctx cefep ptz mero cipro levo gent tmp",
     weak: "",
     tip: "Amoxicillin에는 원래 내성이에요. 간농양이면 3세대 세파를 떠올려요.",
   },
   entero: {
     name: "E. faecalis",
+    hosts: "allergy",
     ko: "장알균",
     look: "그람양성 짧은 사슬",
     shape: "chain",
     stain: "pos",
     cases: ["도뇨관 요로감염", "아급성 심내막염"],
+    first: "amox",
     works: "amox amc ptz vanc lzd",
     weak: "penG cipro levo gent",
     tip: "세파는 전부 안 들어요. Ampicillin/Amoxicillin이 첫 선택!",
   },
   myco: {
     name: "M. pneumoniae",
+    hosts: "child pregnant",
     ko: "마이코플라스마",
     look: "세포벽 없음",
     shape: "blob",
     stain: "atyp",
     cases: ["걸어 다니는 폐렴", "오래가는 마른기침"],
+    first: "azi",
     works: "azi doxy levo",
     weak: "",
     tip: "세포벽이 없으니 β-lactam은 전부 헛방. 마크롤라이드!",
   },
   legio: {
     name: "Legionella",
+    hosts: "pregnant",
     ko: "레지오넬라",
     look: "세포 안에 숨은 그람음성",
     shape: "rod",
     stain: "atyp",
     cases: ["냉각탑 노출 폐렴", "온천 여행 뒤 폐렴"],
+    first: "azi levo",
     works: "azi levo",
     weak: "doxy cipro tmp",
-    tip: "세포 안에 숨어 β-lactam이 안 닿아요. 마크롤라이드나 호흡기 퀴놀론.",
+    tip: "세포 안에 숨어 β-lactam이 안 닿아요. 호흡기 퀴놀론이나 마크롤라이드.",
   },
   cold: {
     name: "Rhinovirus",
@@ -167,6 +183,7 @@ export const germs = {
     shape: "virus",
     stain: "virus",
     cases: ["콧물감기", "“항생제 주세요!”"],
+    first: "rest",
     works: "rest",
     weak: "",
     tip: "바이러스에는 어떤 항생제도 안 들어요. 쉬면 나아요.",
@@ -178,42 +195,49 @@ export const germs = {
     shape: "diplo",
     stain: "neg",
     cases: ["급성 요도염", "화농성 자궁경부염"],
+    first: "ctx",
     works: "ctx cefep mero",
     weak: "azi gent cipro levo",
     tip: "1차는 Ceftriaxone. 퀴놀론은 내성이 많아요.",
   },
   chla: {
     name: "C. trachomatis",
+    hosts: "pregnant",
     ko: "클라미디아",
     look: "세포 안 기생",
     shape: "blob",
     stain: "atyp",
     cases: ["비임균성 요도염", "골반염"],
+    first: "doxy",
     works: "doxy azi levo",
     weak: "",
     tip: "Doxycycline이 1차, 산모는 Azithromycin.",
   },
   syph: {
     name: "T. pallidum",
+    hosts: "allergy",
     ko: "매독균",
     look: "나선균",
     shape: "spiral",
     stain: "atyp",
     cases: ["무통성 궤양", "손발바닥 발진"],
+    first: "penG",
     works: "penG doxy",
     weak: "amox ctx azi",
     tip: "매독은 언제나 Penicillin G. 알레르기면 Doxycycline.",
   },
   tsutsu: {
     name: "O. tsutsugamushi",
+    hosts: "pregnant",
     ko: "쯔쯔가무시",
     look: "세포 안 리케차",
     shape: "blob",
     stain: "atyp",
     cases: ["가을 성묘 뒤 가피", "진드기 물린 고열"],
+    first: "doxy azi",
     works: "doxy azi",
     weak: "",
-    tip: "가피가 보이면 Doxycycline. 산모는 Azithromycin.",
+    tip: "가피가 보이면 Doxycycline이나 Azithromycin. 산모는 Azithromycin만!",
   },
   campy: {
     name: "Campylobacter",
@@ -222,20 +246,23 @@ export const germs = {
     shape: "curve",
     stain: "neg",
     cases: ["덜 익힌 닭 뒤 혈변", "염증성 설사"],
+    first: "azi",
     works: "azi",
     weak: "doxy gent mero",
     tip: "퀴놀론 내성이 높아요. 설사 중에 얘만 Azithromycin!",
   },
   typhi: {
     name: "S. Typhi",
+    hosts: "pregnant child",
     ko: "장티푸스균",
     look: "그람음성 막대",
     shape: "rod",
     stain: "neg",
     cases: ["장티푸스", "상대적 서맥 + 장미진"],
+    first: "cipro ctx azi",
     works: "cipro levo ctx azi",
     weak: "cefep mero tmp",
-    tip: "Ciprofloxacin이나 3세대 세파.",
+    tip: "Ciprofloxacin, 3세대 세파, Azithromycin. 인도 쪽에서 왔다면 퀴놀론 내성을 의심해요.",
   },
   stec: {
     name: "E. coli O157",
@@ -244,6 +271,7 @@ export const germs = {
     shape: "bomb",
     stain: "neg",
     cases: ["덜 익힌 햄버거 뒤 혈변", "HUS 위험"],
+    first: "rest",
     works: "rest",
     weak: "",
     volatile: true,
@@ -251,25 +279,29 @@ export const germs = {
   },
   bfrag: {
     name: "B. fragilis",
+    hosts: "allergy",
     ko: "복강 혐기균",
     look: "그람음성 혐기균",
     shape: "rod",
     stain: "ana",
     cases: ["복강 내 농양", "천공성 충수염"],
+    first: "metro",
     works: "metro amc ptz mero",
     weak: "clinda",
     tip: "횡격막 아래 혐기균은 Metronidazole.",
   },
   oral: {
     name: "구강 혐기균",
+    hosts: "allergy",
     ko: "Peptostreptococcus 등",
     look: "그람양성 혐기균",
     shape: "chain",
     stain: "ana",
     cases: ["흡인성 폐렴", "폐농양"],
+    first: "clinda amc",
     works: "clinda amc ptz mero",
     weak: "penG amox metro",
-    tip: "횡격막 위 혐기균은 Clindamycin.",
+    tip: "횡격막 위 혐기균은 Clindamycin이나 β-lactam + 억제제.",
   },
   cdiff: {
     name: "C. difficile",
@@ -278,9 +310,10 @@ export const germs = {
     shape: "spore",
     stain: "ana",
     cases: ["항생제 뒤 설사", "거짓막 대장염"],
+    first: "vanc",
     works: "vanc metro",
     weak: "",
-    tip: "PO Vancomycin. 경증이면 Metronidazole도 가능해요.",
+    tip: "PO Vancomycin이 1차. 젊고 가벼울 때만 Metronidazole을 고려해요.",
   },
   tetani: {
     name: "C. tetani",
@@ -289,6 +322,7 @@ export const germs = {
     shape: "spore",
     stain: "ana",
     cases: ["입벌림장애", "녹슨 못에 찔림"],
+    first: "metro",
     works: "metro",
     weak: "penG",
     tip: "Metronidazole이 1차, Penicillin은 대안.",
@@ -301,9 +335,10 @@ export const germs = {
     stain: "pos",
     tough: true,
     cases: ["병원획득 창상 감염", "인공관절 감염"],
+    first: "vanc",
     works: "vanc lzd tmp",
     weak: "clinda doxy",
-    tip: "β-lactam은 전부 무효. Vancomycin!",
+    tip: "β-lactam은 전부 무효. 병원 감염이면 Vancomycin!",
   },
   epi: {
     name: "S. epidermidis",
@@ -312,20 +347,23 @@ export const germs = {
     shape: "cluster",
     stain: "pos",
     cases: ["중심정맥관 감염", "인공판막 심내막염"],
+    first: "vanc",
     works: "vanc lzd",
     weak: "tmp doxy clinda",
     tip: "병원에서 만나면 대부분 메티실린 내성. Vancomycin으로 시작해요.",
   },
   pseudo: {
     name: "P. aeruginosa",
+    hosts: "allergy",
     ko: "녹농균",
     look: "청록색 그람음성 막대",
     shape: "capsule",
     stain: "psa",
     cases: ["화상 감염", "인공호흡기 폐렴"],
+    first: "ptz cefep",
     works: "cefep ptz mero cipro levo gent",
     weak: "",
-    tip: "항녹농균 약만 들어요. Ceftriaxone은 헛방!",
+    tip: "항녹농균 β-lactam부터! Pip-tazo나 Cefepime이고, Ceftriaxone은 헛방이에요.",
   },
   esbl: {
     name: "ESBL E. coli",
@@ -335,6 +373,7 @@ export const germs = {
     stain: "neg",
     tough: true,
     cases: ["재발성 신우신염", "요양병원 패혈증"],
+    first: "mero",
     works: "mero",
     weak: "ptz cipro levo gent tmp",
     tip: "세파를 모두 분해해요. 카바페넴을 꺼낼 때!",
@@ -346,6 +385,7 @@ export const germs = {
     shape: "blob",
     stain: "ana",
     cases: ["HIV 환자의 호흡곤란", "간유리 음영 폐렴"],
+    first: "tmp",
     works: "tmp",
     weak: "",
     tip: "PCP는 TMP-SMX.",
@@ -358,6 +398,7 @@ export const germs = {
     stain: "pos",
     tough: true,
     cases: ["중환자실 균혈증", "이식 뒤 감염"],
+    first: "lzd",
     works: "lzd",
     weak: "",
     tip: "Vancomycin도 안 들어요. Linezolid를 아껴 둔 이유!",
@@ -369,9 +410,10 @@ export const germs = {
     shape: "rod",
     stain: "pos",
     cases: ["신생아 뇌수막염", "임신부 발열"],
-    works: "amox",
-    weak: "penG amc ptz mero vanc gent tmp",
-    tip: "세파는 전부 안 들어요. Ampicillin/Amoxicillin!",
+    first: "amox",
+    works: "amox tmp",
+    weak: "penG amc ptz mero vanc gent",
+    tip: "세파는 전부 안 들어요. Ampicillin/Amoxicillin! 페니실린 알레르기면 TMP-SMX.",
   },
   mening: {
     name: "N. meningitidis",
@@ -380,6 +422,7 @@ export const germs = {
     shape: "diplo",
     stain: "neg",
     cases: ["기숙사 뇌수막염", "발열 + 자반"],
+    first: "ctx",
     works: "ctx cefep mero ptz levo cipro amox",
     weak: "penG amc azi doxy tmp",
     tip: "의심되면 바로 Ceftriaxone.",
@@ -391,6 +434,7 @@ export const germs = {
     shape: "curve",
     stain: "neg",
     cases: ["간경화 + 생선회", "바닷물 상처 물집"],
+    first: "ctx doxy",
     works: "ctx doxy cipro levo",
     weak: "cefep mero ptz gent tmp",
     tip: "실제로는 3세대 세파 + Doxycycline 병용이에요.",
@@ -400,6 +444,8 @@ export const germs = {
 for (const germ of Object.values(germs)) {
   germ.works = germ.works.split(" ");
   germ.weak = germ.weak ? germ.weak.split(" ") : [];
+  germ.first = germ.first.split(" ");
+  germ.hosts = germ.hosts ? germ.hosts.split(" ") : [];
 }
 
 /** 2 kills, 1 hurts, 0 misses. */
@@ -408,15 +454,72 @@ export function cover(drugId, germId) {
   return germ.works.includes(drugId) ? 2 : germ.weak.includes(drugId) ? 1 : 0;
 }
 
-/** Drugs from this hand that kill the germ, narrowest first. */
-export function answers(germId, hand) {
+/**
+ * Who the patient is can rule a drug out. Pregnancy and childhood follow the
+ * blue marks in the review notes (doxycycline and fluoroquinolones).
+ */
+export const hosts = {
+  pregnant: {
+    name: "임신부",
+    bans: ["doxy", "cipro", "levo"],
+    tip: "Doxycycline과 퀴놀론은 금기예요. 비정형균이면 Azithromycin!",
+  },
+  child: {
+    name: "소아",
+    bans: ["doxy", "cipro", "levo"],
+    tip: "Doxycycline과 퀴놀론을 피해요. 퀴놀론은 연골독성이 문제예요.",
+  },
+  allergy: {
+    name: "페니실린 알레르기",
+    bans: ["penG", "amox", "naf", "amc", "ptz"],
+    tip: "페니실린 계열은 전부 금기예요. 매독이면 Doxycycline으로 바꿔요.",
+  },
+};
+
+/** Germs that plausibly show up in a blood culture. */
+export const septic = [
+  "pyogenes",
+  "mssa",
+  "pneumo",
+  "ecoli",
+  "kleb",
+  "entero",
+  "typhi",
+  "bfrag",
+  "mrsa",
+  "epi",
+  "pseudo",
+  "esbl",
+  "vre",
+  "listeria",
+  "mening",
+  "vibrio",
+];
+
+export const banned = (drugId, host) =>
+  Boolean(host) && hosts[host].bans.includes(drugId);
+
+/** Drugs from this hand that safely kill the germ, narrowest first. */
+export function answers(germId, hand, host = null) {
   return hand
-    .filter((id) => cover(id, germId) === 2)
+    .filter((id) => cover(id, germId) === 2 && !banned(id, host))
     .sort((a, b) => drugs[a].cost - drugs[b].cost);
+}
+
+/**
+ * What to press: the first-line drugs in this hand. If none is there or the
+ * patient cannot take them, the narrowest safe alternative.
+ */
+export function preferred(germId, hand, host = null) {
+  const safe = answers(germId, hand, host);
+  const firsts = germs[germId].first.filter((id) => safe.includes(id));
+  return firsts.length ? firsts : safe.slice(0, 1);
 }
 
 // travel: seconds from patient to doctor. gap: seconds between patients.
 // hidden: share of germs that show only their Gram stain and shape.
+// hosts: patients with a contraindication who may visit, and how often.
+// sepsis: three germs arrive at once near the end, unnamed until cultured.
 export const stages = [
   {
     title: "동네 의원",
@@ -437,6 +540,7 @@ export const stages = [
     travel: [12, 9],
     gap: [2.7, 1.7],
     hidden: 0,
+    hosts: { list: ["pregnant"], rate: 0.35 },
   },
   {
     title: "호흡기 외래",
@@ -447,6 +551,7 @@ export const stages = [
     travel: [11.5, 8.5],
     gap: [2.4, 1.45],
     hidden: 0,
+    hosts: { list: ["pregnant", "child"], rate: 0.35 },
   },
   {
     title: "여행·성매개 클리닉",
@@ -457,6 +562,7 @@ export const stages = [
     travel: [11.5, 8.5],
     gap: [2.4, 1.3],
     hidden: 0,
+    hosts: { list: ["pregnant", "child", "allergy"], rate: 0.35 },
   },
   {
     title: "외과 병동",
@@ -467,6 +573,8 @@ export const stages = [
     travel: [11, 8],
     gap: [2.2, 1.2],
     hidden: 0.15,
+    hosts: { list: ["allergy"], rate: 0.35 },
+    sepsis: true,
   },
   {
     title: "중환자실",
@@ -477,6 +585,8 @@ export const stages = [
     travel: [11, 8],
     gap: [2.1, 1.15],
     hidden: 0.25,
+    hosts: { list: ["allergy"], rate: 0.3 },
+    sepsis: true,
   },
   {
     title: "감염내과 당직",
@@ -503,12 +613,14 @@ export const stages = [
       "lzd",
       "doxy",
       "metro",
-      "gent",
+      "azi",
     ],
     goal: 48,
     travel: [11, 7.5],
     gap: [2, 1.1],
     hidden: 0.35,
+    hosts: { list: ["pregnant", "child", "allergy"], rate: 0.4 },
+    sepsis: true,
   },
 ];
 
@@ -523,6 +635,8 @@ export const endless = {
   travel: [11.5, 7.5],
   gap: [2.5, 1.35],
   hidden: 0.35,
+  hosts: { list: ["pregnant", "child", "allergy"], rate: 0.3 },
+  sepsis: true,
 };
 
 export const perks = [

@@ -1,4 +1,7 @@
-import { answers, drugs, endless, germs, stages } from "./data.js";
+import { drugs, endless, germs, hosts, preferred, stages } from "./data.js";
+import { units } from "./cases.js";
+import { createCourse } from "./course.js";
+import { button, chip, germCard, h, heading, hostCard } from "./dom.js";
 import {
   accuracy,
   choosePerk,
@@ -9,11 +12,15 @@ import {
   masteryLevel,
   maxHearts,
   precision,
+  reviewNeeds,
+  reviewStage,
   stars,
   step,
   tick,
+  updateKnown,
+  updateWeak,
 } from "./game.js";
-import { createScene, germIcon } from "./art.js";
+import { createScene } from "./art.js";
 import { createSound } from "./music.js";
 
 const el = (id) => document.getElementById(id);
@@ -48,12 +55,21 @@ const progress = {
   stages: { ...object(saved?.stages) },
   mastery: { ...object(saved?.mastery) },
   best: Number(saved?.best) || 0,
+  weak: { ...object(saved?.weak) }, // germ id -> how much it needs practice
+  known: { ...object(saved?.known) }, // germ id -> how surely it is treated
+  course: {
+    tests: { ...object(saved?.course?.tests) },
+    learned: stages.map((_, i) => saved?.course?.learned?.[i] === true),
+    memory: { ...object(saved?.course?.memory) },
+    seconds: Number(saved?.course?.seconds) || 0,
+  },
 };
 let audioOn = read(soundKey) !== false;
 let sound = null;
 let state = null;
 let stageIndex = 0;
 let paused = true;
+let working = false; // Counts study time everywhere but on the menu.
 let last = 0;
 let carry = 0;
 let clock = 0;
@@ -62,7 +78,8 @@ let buttons = new Map();
 
 const starsOf = (i) => Number(progress.stages[i]?.stars) || 0;
 const totalStars = () => stages.reduce((sum, _, i) => sum + starsOf(i), 0);
-const unlocked = (i) => everything || i === 0 || starsOf(i - 1) > 0;
+const unlocked = (i) =>
+  everything || i === 0 || starsOf(i - 1) > 0 || progress.course.learned[i - 1];
 const endlessOpen = () => everything || starsOf(endlessAfter - 1) > 0;
 const starText = (n) => "★".repeat(n) + "☆".repeat(3 - n);
 
@@ -78,31 +95,6 @@ function save() {
     score: [`★ ${totalStars()}/${stages.length * 3}`],
   });
 }
-
-/** Tiny DOM helper: h("p.note", "text", child). */
-function h(tag, ...children) {
-  const [name, ...classes] = tag.split(".");
-  const node = document.createElement(name);
-  if (classes.length) node.className = classes.join(" ");
-  node.append(...children.filter((c) => c !== null && c !== undefined));
-  return node;
-}
-function button(text, onclick, kind = "") {
-  const node = h("button" + (kind && "." + kind), ...[text].flat());
-  node.type = "button";
-  node.onclick = onclick;
-  return node;
-}
-const chip = (id) => {
-  const node = h("span.chip", drugs[id].name);
-  node.style.setProperty("--drug", drugs[id].color);
-  return node;
-};
-const heading = (text) => {
-  const node = h("h1", text);
-  node.id = "heading";
-  return node;
-};
 
 let onEscape = null;
 function show(nodes, { escape = null, wide = false } = {}) {
@@ -140,6 +132,7 @@ function showSound() {
 // ---------- Screens ----------
 
 function menu() {
+  working = false;
   state = null;
   scene.clear();
   clearLabels();
@@ -180,37 +173,72 @@ function menu() {
     "stage.night",
   );
   night.disabled = !endlessOpen();
+  const weakCount = Object.keys(germs).filter((id) => progress.weak[id] > 0);
+  const review = button(
+    [
+      h("b", "✎"),
+      h(
+        "span",
+        h("strong", "오답 진료"),
+        h(
+          "small",
+          weakCount.length >= reviewNeeds
+            ? "자주 틀린 균만 모아 한 판"
+            : `틀린 균이 ${reviewNeeds}종 모이면 열려요`,
+        ),
+      ),
+      h("i", weakCount.length ? `${weakCount.length}종` : ""),
+    ],
+    reviewBriefing,
+    "stage.review",
+  );
+  review.disabled = weakCount.length < reviewNeeds;
   show([
     h(
       "div.title",
       heading("항생제 키우기"),
-      h("p", "환자에게서 세균이 날아와요. 그 균에 듣는 약을 눌러 막으세요!"),
+      h("p", "증례로 익히고, 날아오는 세균을 1차 약으로 막으세요!"),
     ),
-    h("div.scroll", list, night),
+    course.card(),
+    h("div.scroll", list, night, review),
     button("세균과 약 도감", () => book(menu), "quiet"),
   ]);
 }
 
-function germCard(id, hand) {
-  const germ = germs[id];
-  const works = hand ? answers(id, hand) : germ.works;
-  return h(
-    "article.germ",
-    germIcon(id),
-    h(
-      "div",
-      h("strong", germ.name),
-      h("small", `${germ.ko} · ${germ.look}`),
-      h("p", germ.tip),
-      h("div.chips", ...works.map(chip)),
-    ),
+let practice = null;
+function reviewBriefing() {
+  working = true;
+  practice = reviewStage(progress.weak, (Math.random() * 2 ** 32) >>> 0);
+  show(
+    [
+      h("div.title", heading("오답 진료"), h("p", "맞힐수록 목록에서 빠져요.")),
+      h(
+        "div.scroll",
+        ...practice.germs.map((id) => germCard(id, practice.hand)),
+      ),
+      h(
+        "div.actions",
+        button("단계 목록", menu, "quiet"),
+        button(
+          `오답 진료 시작 · ${practice.goal}명`,
+          () => start(-2),
+          "primary",
+        ),
+      ),
+    ],
+    { escape: menu },
   );
 }
 
 function briefing(i) {
+  working = true;
   const stage = stages[i];
   const seen = new Set(stages.slice(0, i).flatMap((s) => s.germs));
   const fresh = stage.germs.filter((id) => !seen.has(id));
+  const learned = progress.course.learned[i];
+  const met = new Set(stages.slice(0, i).flatMap((s) => s.hosts?.list ?? []));
+  const guests = (stage.hosts?.list ?? []).filter((id) => !met.has(id));
+  const firstSepsis = stage.sepsis && !stages.slice(0, i).some((s) => s.sepsis);
   show(
     [
       h("div.title", h("small", `${i + 1}단계`), heading(stage.title)),
@@ -218,13 +246,26 @@ function briefing(i) {
         "div.scroll",
         h("h2", "새로 만나는 균"),
         ...fresh.map((id) => germCard(id, stage.hand)),
+        guests.length ? h("h2", "약을 가려 써야 하는 환자") : null,
+        ...guests.map(hostCard),
+        firstSepsis
+          ? h(
+              "article.host",
+              h("strong", "패혈증"),
+              h(
+                "p",
+                "끝나갈 무렵 이름 모를 균 셋이 한꺼번에 와요. 배양 결과 전에는 여럿을 한 번에 잡는 광범위 약도 ‘딱 맞는 처방’이에요. 이름이 나오면 다시 좁게!",
+              ),
+            )
+          : null,
         h("h2", "처방 요령"),
         h(
           "ul.rules",
           h("li", "약 하나가 화면에서 그 약이 듣는 균을 모두 맞혀요."),
+          h("li", "맞힌 환자 절반 이상에게 1차 약이면 ‘딱 맞는 처방’이에요."),
           h(
             "li",
-            "넓은 약일수록 내성이 빨리 차요. 가득 차면 체력을 잃고 그 약이 잠겨요.",
+            "1차가 아닌 약과 넓은 약은 내성이 빨리 차요. 가득 차면 체력을 잃고 그 약이 잠겨요.",
           ),
           h("li", "헛방이면 잠깐 처방을 못 하고, 맨 앞 균이 빨라져요."),
           stage.hidden
@@ -237,8 +278,17 @@ function briefing(i) {
       ),
       h(
         "div.actions",
-        button("단계 목록", menu, "quiet"),
-        button(`진료 시작 · ${stage.goal}명`, () => start(i), "primary"),
+        button("목록", menu, "quiet"),
+        button(
+          learned ? "다시 익히기" : `익히기 · ${units[i].length * 2}문제`,
+          () => course.learn(i),
+          learned ? "quiet" : "primary",
+        ),
+        button(
+          learned ? `진료 시작 · ${stage.goal}명` : "진료 시작",
+          () => start(i),
+          learned ? "primary" : "quiet",
+        ),
       ),
     ],
     { escape: menu },
@@ -271,6 +321,7 @@ function book(back) {
         card.style.setProperty("--drug", drug.color);
         return card;
       }),
+    환자: () => Object.keys(hosts).map(hostCard),
   };
   function open(name) {
     for (const tab of tabs.children)
@@ -285,7 +336,7 @@ function book(back) {
   show(
     [
       heading("도감"),
-      h("p.note", "맞게 쓴 횟수만큼 약이 자라서 준비가 빨라져요."),
+      h("p.note", "진한 약이 1차예요. 맞게 쓴 횟수만큼 약이 자라요."),
       tabs,
       body,
       button("닫기", back, "primary"),
@@ -331,7 +382,8 @@ function perkScreen() {
 
 function finish() {
   const won = state.finished === "win";
-  const night = stageIndex < 0;
+  const night = stageIndex === -1;
+  const review = stageIndex === -2;
   const earned = stars(state);
   const before = night ? progress.best : starsOf(stageIndex);
   const grown = Object.keys(state.mastery).filter(
@@ -339,8 +391,10 @@ function finish() {
       masteryLevel(state.mastery[id]) > masteryLevel(progress.mastery[id]),
   );
   progress.mastery = state.mastery;
+  progress.weak = updateWeak(progress.weak, state);
+  progress.known = updateKnown(progress.known, state);
   if (night) progress.best = Math.max(progress.best, state.cured);
-  else if (won) {
+  else if (won && !review) {
     const old = progress.stages[stageIndex];
     progress.stages[stageIndex] = {
       stars: Math.max(before, earned),
@@ -353,22 +407,28 @@ function finish() {
   const wrong = Object.entries(state.mistakes)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4);
+  const wrongHosts = Object.keys(state.hostMistakes);
+  const left = Object.keys(progress.weak).length;
   const percent = (n) => Math.round(n * 100) + "%";
   const next = stageIndex + 1;
+  const last = !night && !review && next === stages.length;
   show([
     h(
       "div.title",
       heading(
         won
-          ? "오늘 진료 끝!"
+          ? review
+            ? "오답 진료 끝!"
+            : "오늘 진료 끝!"
           : night
             ? `${state.cured}명을 지켰어요`
             : "의사도 쓰러졌어요…",
       ),
       won ? h("div.stars", starText(earned)) : null,
       night && state.cured > before ? h("p", "밤샘 최고 기록!") : null,
+      review ? h("p.note", `남은 오답 ${left}종`) : null,
       won && earned < 3
-        ? h("p.note", "별: 완주 · 체력 3칸 이상 · 딱 맞는 처방 70% 이상")
+        ? h("p.note", "별: 완주 · 체력 3칸 이상 · 1차 약 처방 70% 이상")
         : null,
     ),
     h(
@@ -377,21 +437,28 @@ function finish() {
         "dl",
         h("div", h("dt", "점수"), h("dd", state.score.toLocaleString("ko-KR"))),
         h("div", h("dt", "명중"), h("dd", percent(accuracy(state)))),
-        h("div", h("dt", "딱 맞는 처방"), h("dd", percent(precision(state)))),
+        h("div", h("dt", "1차 약 처방"), h("dd", percent(precision(state)))),
         h("div", h("dt", "최고 연속"), h("dd", String(state.maxCombo))),
       ),
       grown.length
         ? h("p.grown", "약이 자랐어요! ", ...grown.map((id) => chip(id)))
         : null,
-      wrong.length ? h("h2", "오답 노트") : null,
+      wrong.length || wrongHosts.length ? h("h2", "오답 노트") : null,
+      ...wrongHosts.map(hostCard),
       ...wrong.map(([id]) => germCard(id)),
     ),
     h(
       "div.actions",
       button("단계 목록", menu, "quiet"),
-      won && next < stages.length
-        ? button("다음 단계", () => briefing(next), "primary")
-        : button("다시 하기", () => start(stageIndex), "primary"),
+      review
+        ? left >= reviewNeeds
+          ? button("한 번 더", reviewBriefing, "primary")
+          : null
+        : won && next < stages.length
+          ? button("다음 단계", () => briefing(next), "primary")
+          : won && last && course.testOpen("post")
+            ? button("확인 문제 풀기", () => course.test("post"), "primary")
+            : button("다시 하기", () => start(stageIndex), "primary"),
     ),
   ]);
 }
@@ -400,10 +467,12 @@ function finish() {
 
 function start(i) {
   wakeSound();
+  working = true;
   stageIndex = i;
-  state = createGame(i < 0 ? endless : stages[i], {
+  state = createGame(i === -1 ? endless : i === -2 ? practice : stages[i], {
     seed: (Math.random() * 2 ** 32) >>> 0,
     mastery: progress.mastery,
+    known: progress.known,
   });
   state.events.length = 0;
   scene.clear();
@@ -466,11 +535,17 @@ function handleEvents() {
       dealHand();
       say("근무 교대! 약장이 바뀌었어요.", "warn");
     }
+    if (event.type === "sepsis") {
+      beep("resist");
+      say("패혈증! 배양 결과 전이에요. 넓게 시작하세요.", "bad");
+    }
+    if (event.type === "culture")
+      say("배양 결과가 나왔어요. 이제 좁게!", "warn");
     if (event.type === "hurt") {
       beep("hurt");
       const id = event.entry.germ;
       say(
-        `${germs[id].name} → ${drugs[answers(id, state.hand)[0]]?.name ?? "?"}`,
+        `${germs[id].name} → ${drugs[preferred(id, state.hand, event.entry.host)[0]]?.name ?? "?"}`,
         "bad",
       );
     }
@@ -490,19 +565,34 @@ function handleEvents() {
 function explain(shot) {
   const name = germs[shot.target.germ].name;
   const drug = drugs[shot.drug].name;
-  const right = drugs[answers(shot.target.germ, state.hand)[0]]?.name;
+  const safest = ({ germ, host }) =>
+    drugs[preferred(germ, state.hand, host)[0]]?.name;
+  const right = safest(shot.target);
   if (shot.resisted) {
     beep("resist");
     say(`${drug} 내성 발생! 체력 −1, 잠시 못 써요.`, "bad");
   } else if (shot.angry.length) {
     beep("miss");
     say("O157에 항생제는 금기! 독소가 터졌어요 → 수액", "bad");
+  } else if (shot.refused.length) {
+    beep("miss");
+    const patient = shot.refused[0];
+    say(
+      `${hosts[patient.host].name}에게 ${drug}? 금기! → ${safest(patient)}`,
+      "bad",
+    );
   } else if (shot.miss) {
     beep("miss");
     say(`${name}에 ${drug}? 헛방! → ${right}`, "bad");
   } else if (!shot.kills.length) {
     beep("weak");
     say(`${name} · ${drug}: 조금만 들어요. 한 번 더!`, "warn");
+  } else if (shot.empirical) {
+    beep("exact", state.combo);
+    say(
+      `경험적 광범위 치료 성공! ${shot.kills.length}종 +${shot.points}`,
+      "good",
+    );
   } else if (shot.exact) {
     beep("exact", state.combo);
     say(
@@ -513,7 +603,7 @@ function explain(shot) {
     );
   } else {
     beep("good");
-    say(`들었지만 넓어요. 더 좁은 약: ${drugs[shot.best].name}`, "warn");
+    say(`들었지만 1차는 따로 있어요 → ${drugs[shot.best].name}`, "warn");
   }
 }
 
@@ -528,13 +618,21 @@ function drawLabels() {
   for (const entry of state.field) {
     alive.add(entry.id);
     let node = labels.get(entry.id);
+    if (node && node.classList.contains("hidden-name") && !entry.hidden) {
+      node.remove(); // The culture is back: write the label again with a name.
+      node = null;
+    }
     if (!node) {
       const germ = germs[entry.germ];
       node = h(
         "div.label",
-        h("strong", entry.hidden ? "이름 미상" : germ.name),
+        h(
+          "strong",
+          !entry.hidden ? germ.name : entry.revealAt ? "배양 중…" : "이름 미상",
+        ),
         h("small", entry.hidden ? germ.look : entry.illness),
         entry.hidden ? h("small", entry.illness) : null,
+        entry.host ? h("em", hosts[entry.host].name) : null,
       );
       if (entry.hidden) node.classList.add("hidden-name");
       labels.set(entry.id, node);
@@ -574,7 +672,7 @@ function hud() {
   const target = front(state);
   const hint =
     state.perks.culture && target && target.y > 0.5
-      ? answers(target.germ, state.hand)[0]
+      ? preferred(target.germ, state.hand, target.host)[0]
       : null;
   for (const [id, node] of buttons) {
     const lock = (state.locked[id] || 0) - state.time;
@@ -598,6 +696,7 @@ function frame(now) {
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
   last = now;
   clock += dt;
+  if (working && !progress.course.tests.post) progress.course.seconds += dt;
   if (state && !paused) {
     carry += dt;
     while (carry >= step && !paused) {
@@ -640,6 +739,22 @@ document.addEventListener("keydown", (event) => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) pause();
+});
+
+const course = createCourse({
+  progress,
+  save,
+  show,
+  menu,
+  briefing,
+  start,
+  starsOf,
+  everything,
+  work: () => (working = true),
+  beep: (name) => {
+    wakeSound();
+    beep(name, 0);
+  },
 });
 
 showSound();

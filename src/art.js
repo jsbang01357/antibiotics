@@ -153,7 +153,8 @@ const skins = ["#f4cda6", "#eab98d", "#ffdcbc"];
 const hairs = ["#2e2a35", "#5b3b2a", "#8a8f99", "#3d3350"];
 const shirts = ["#f2b84b", "#6cb6d9", "#e58a8a", "#8cc084", "#b79ae0"];
 
-function person(ctx, x, y, look, mood) {
+function person(ctx, x, y, look, mood, host) {
+  if (host === "child") y += 6; // Children stand lower in the doorway.
   const skin = mood === "sick" ? "#d5d9a0" : skins[look % 3];
   const hair = hairs[(look >> 2) % 4];
   const shirt = shirts[(look >> 4) % 5];
@@ -165,6 +166,20 @@ function person(ctx, x, y, look, mood) {
   if ((look >> 6) % 2) {
     rect(ctx, x - 9, y - 6, 3, 13, hair);
     rect(ctx, x + 7, y - 6, 3, 13, hair);
+  }
+  if (host === "pregnant") {
+    disc(ctx, x + 2, y + 17, 8, ink);
+    disc(ctx, x + 2, y + 17, 7, shirt);
+    rect(ctx, x, y + 15, 2, 2, "#ff8d9c");
+    rect(ctx, x + 3, y + 15, 2, 2, "#ff8d9c");
+    rect(ctx, x + 1, y + 17, 3, 2, "#ff8d9c");
+  } else if (host === "child") {
+    rect(ctx, x - 4, y - 11, 9, 3, "#ffcf4a");
+    rect(ctx, x, y - 13, 2, 2, "#ff7a59");
+  } else if (host === "allergy") {
+    rect(ctx, x - 3, y + 11, 7, 8, "#fff");
+    rect(ctx, x, y + 12, 2, 4, "#e0344e");
+    rect(ctx, x, y + 17, 2, 1, "#e0344e");
   }
   if (mood === "sick") {
     rect(ctx, x - 5, y + 1, 3, 1, ink);
@@ -288,7 +303,9 @@ export function createScene(canvas) {
         ...event.kills.map((entry) => [entry, "kill"]),
         ...event.hurts.map((entry) => [entry, "hurt"]),
       ];
-      if (event.miss) list.push([event.target, "miss"]);
+      for (const entry of event.refused) list.push([entry, "miss"]);
+      if (event.miss && !event.refused.length)
+        list.push([event.target, "miss"]);
       for (const [entry, kind] of list) {
         const [x, y] = place(entry, canvas.height);
         shots.push({
@@ -360,15 +377,28 @@ export function createScene(canvas) {
       for (let lane = 0; lane < 3; lane++) {
         const newest = waiting.filter((g) => g.lane === lane).at(-1);
         const happy = healed.find((p) => p.lane === lane);
-        if (newest) person(ctx, laneX(lane), 25, newest.look, "sick");
+        if (newest)
+          person(ctx, laneX(lane), 25, newest.look, "sick", newest.host);
         else if (happy) {
           const hop = Math.abs(Math.round(Math.sin((t - happy.start) * 9) * 4));
-          person(ctx, laneX(lane), 25 - (still ? 0 : hop), happy.look, "well");
+          person(
+            ctx,
+            laneX(lane),
+            25 - (still ? 0 : hop),
+            happy.look,
+            "well",
+            happy.host,
+          );
         }
       }
       for (const entry of waiting) {
         const [x, y] = place(entry, h);
         disc(ctx, x, y + 17, 9, "#24324a22");
+        if (entry.revealAt) {
+          const pulse = still ? 0 : Math.round(Math.sin(t * 8) * 2);
+          disc(ctx, x, y, 23 + pulse, "#e0344e33");
+          disc(ctx, x, y, 18 + pulse, "#e0344e33");
+        }
         drawGerm(
           ctx,
           entry.germ,
@@ -406,6 +436,7 @@ export function createScene(canvas) {
             healed.push({
               lane: shot.entry.lane,
               look: shot.entry.look,
+              host: shot.entry.host,
               start: t,
             });
           } else burst(x, y, shot.kind === "hurt" ? color : "#9aa6b5", 6);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error The game is plain JavaScript.
 import {
   answers,
+  hosts,
   cover,
   drugs,
   germs,
@@ -144,13 +145,110 @@ describe("rules", () => {
   });
 });
 
+describe("patients", () => {
+  const patient = (germ: string, host: string, hand: string[]) => {
+    const state = field([germ], hand);
+    state.field[0].host = host;
+    return state;
+  };
+
+  it.each([
+    ["myco", "child", "doxy levo", "azi"],
+    ["chla", "pregnant", "doxy levo", "azi"],
+    ["tsutsu", "pregnant", "doxy", "azi"],
+    ["syph", "allergy", "penG", "doxy"],
+    ["entero", "allergy", "amox amc ptz", "vanc"],
+  ])("%s in %s", (germ, host, no, yes) => {
+    for (const drug of no.split(" ")) {
+      const shot = game.fire(patient(germ, host, [drug, yes]), drug);
+      expect(shot.refused).toHaveLength(1);
+      expect(shot.miss).toBe(true);
+    }
+    const state = patient(germ, host, [yes, ...no.split(" ")]);
+    expect(game.fire(state, yes).exact).toBe(true);
+  });
+
+  it("only sends patients who can be treated and whose host matters", () => {
+    const seen = new Set();
+    for (const stage of [...stages, endless])
+      for (let seed = 1; seed <= 20; seed++) {
+        const state = game.createGame(stage, { seed });
+        for (let t = 0; t < 40 && !state.finished; t += game.step) {
+          game.tick(state);
+          for (const event of state.events.splice(0)) {
+            const { germ, host } = event.entry ?? {};
+            if (event.type !== "spawn" || !host) continue;
+            seen.add(host);
+            const safe = answers(germ, state.hand, host).length;
+            expect(safe).toBeGreaterThan(0);
+            expect(safe).toBeLessThan(answers(germ, state.hand).length);
+          }
+        }
+      }
+    expect([...seen].sort()).toEqual(Object.keys(hosts).sort());
+  });
+});
+
+describe("sepsis", () => {
+  const start = () => {
+    const state = game.createGame(stages[5], { seed: 3 });
+    state.spawned = stages[5].goal - 6;
+    state.spawnIn = 0;
+    game.tick(state);
+    return state;
+  };
+
+  it("brings three unnamed germs, then the culture names them", () => {
+    const state = start();
+    expect(state.field).toHaveLength(3);
+    expect(state.field.every((g: any) => g.hidden)).toBe(true);
+    state.spawnIn = 999;
+    for (let t = 0; t < game.cultureTime + 0.1; t += game.step)
+      game.tick(state);
+    expect(state.field.every((g: any) => !g.hidden)).toBe(true);
+  });
+
+  it("accepts a broad drug only before the culture is back", () => {
+    const pair = (revealAt: number) => {
+      const state = field(["mssa", "ecoli"], ["cefaz", "mero"]);
+      for (const g of state.field) Object.assign(g, { hidden: true, revealAt });
+      return game.fire(state, "mero");
+    };
+    expect(pair(5)).toMatchObject({ empirical: true, exact: true });
+    expect(pair(0)).toMatchObject({
+      empirical: false,
+      exact: false,
+      best: "cefaz",
+    });
+  });
+});
+
+describe("review", () => {
+  it("collects mistakes, builds an answerable stage and lets go of learned germs", () => {
+    const weak = game.updateWeak(
+      { mrsa: 1, cold: 3 },
+      { mistakes: { vre: 2, pcp: 1 }, cures: { mrsa: 4 } },
+    );
+    expect(weak).toEqual({ cold: 3, vre: 4, pcp: 2 });
+    const stage = game.reviewStage(weak, 5);
+    expect(stage.germs[0]).toBe("vre");
+    for (const germ of stage.germs)
+      expect(answers(germ, stage.hand).length).toBeGreaterThan(0);
+  });
+});
+
 describe("balance", () => {
   it("rewards knowing the table over guessing or going broad", () => {
     for (const stage of stages)
       expect(survey(stage, "expert", 25).wins).toBe(100);
     const lastStage = stages.at(-1);
     expect(survey(lastStage, "student", 40).wins).toBeGreaterThan(60);
-    expect(survey(lastStage, "broad", 40).wins).toBeLessThan(35);
+    // This bot knows what works but ignores the first choice: it may
+    // survive, but far less often, and with few stars.
+    const broad = survey(lastStage, "broad", 40);
+    const student = survey(lastStage, "student", 40);
+    expect(broad.wins).toBeLessThan(student.wins - 20);
+    expect(broad.stars).toBeLessThan(student.stars / 1.5);
     expect(survey(lastStage, "guess", 40).wins).toBeLessThan(5);
   });
 

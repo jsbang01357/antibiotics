@@ -1,0 +1,116 @@
+import { grade, items, tested } from "./cases.js";
+import { random, shuffle } from "./game.js";
+
+const day = 24 * 60 * 60 * 1000;
+const waits = [1, 7, 21, 60]; // Days until the next review.
+const gap = 4; // A missed case returns after about this many others.
+export const retestDays = 7;
+
+const midnight = (now, days) => {
+  const date = new Date(now);
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() + days,
+  ).getTime();
+};
+
+/** A drill asks each item until it was answered right `need` times. */
+export function createDrill(fresh, review = [], seed = 1) {
+  const rand = random(seed);
+  return {
+    queue: [...shuffle(fresh, rand), ...shuffle(review, rand)],
+    left: Object.fromEntries([
+      ...fresh.map((id) => [id, 2]),
+      ...review.map((id) => [id, 1]),
+    ]),
+    asked: {},
+    missed: {}, // Items that were wrong at least once.
+    total: fresh.length * 2 + review.length,
+    turn: Math.floor(rand() * 2),
+  };
+}
+
+export function question(drill) {
+  const id = drill.queue[0];
+  if (!id) return null;
+  const cases = items[id].learn;
+  return {
+    id,
+    text: cases[(drill.turn + (drill.asked[id] || 0)) % cases.length],
+  };
+}
+
+/** Grades the front case. `done` tells that this item is finished. */
+export function answer(drill, drug) {
+  const id = drill.queue.shift();
+  const result = grade(id, drug);
+  drill.asked[id] = (drill.asked[id] || 0) + 1;
+  if (result === "first") drill.left[id]--;
+  else {
+    drill.missed[id] = true;
+    // Seeing the answer is not knowing it: ask again, twice for weak items.
+    drill.left[id] = Math.min(2, drill.left[id] + 1);
+  }
+  const done = drill.left[id] <= 0;
+  if (!done) drill.queue.splice(gap, 0, id);
+  return { id, result, done, ok: !drill.missed[id] };
+}
+
+export const remaining = (drill) =>
+  drill.queue.reduce((sum, id) => sum + drill.left[id], 0);
+
+/** Moves an item to its next review day, or back to tomorrow if it was missed. */
+export function remember(memory, id, ok, now) {
+  const old = memory[id];
+  const level = old && ok ? Math.min(waits.length - 1, old.level + 1) : 0;
+  return { ...memory, [id]: { level, due: midnight(now, waits[level]) } };
+}
+
+export const dueItems = (memory, now) =>
+  Object.keys(items)
+    .filter((id) => memory[id]?.due <= now)
+    .sort((a, b) => memory[a].due - memory[b].due);
+
+/** Earlier items to mix into a new unit: the ones missed in play come first. */
+export function warmups(memory, weak, skip, count = 4) {
+  const score = (id) => weak[items[id].germ] || 0;
+  return Object.keys(items)
+    .filter((id) => memory[id] && !skip.includes(id))
+    .sort((a, b) => score(b) - score(a) || memory[a].level - memory[b].level)
+    .slice(0, count);
+}
+
+export const testNames = ["pre", "post", "week"];
+
+/** Same twenty items in each test, new cases, new order. */
+export function createTest(name, seed = 1) {
+  const form = testNames.indexOf(name);
+  return shuffle(tested, random(seed)).map((id) => ({
+    id,
+    text: items[id].test[form],
+  }));
+}
+
+/** Only a first-line drug scores. */
+export const scoreTest = (answers) =>
+  answers.filter(({ id, drug }) => grade(id, drug) === "first").length;
+
+export const retestAt = (at) => midnight(at, retestDays);
+
+/** The one thing the course offers next. */
+export function nextStep(course, starsOf, stageCount, now) {
+  const { tests, learned, memory } = course;
+  if (tests.post && !tests.week && now >= retestAt(tests.post.at))
+    return { type: "test", name: "week" };
+  if (!tests.pre && !learned.some(Boolean))
+    return { type: "test", name: "pre" };
+  const due = dueItems(memory, now);
+  if (due.length) return { type: "review", ids: due.slice(0, 20) };
+  for (let i = 0; i < stageCount; i++) {
+    if (!learned[i]) return { type: "learn", unit: i };
+    if (!starsOf(i)) return { type: "play", unit: i };
+  }
+  if (!tests.post) return { type: "test", name: "post" };
+  return { type: "rest", at: tests.week ? null : retestAt(tests.post.at) };
+}
