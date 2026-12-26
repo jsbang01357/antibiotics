@@ -25,7 +25,7 @@
 - 감기 바이러스와 O157은 ‘수액·휴식’으로 막는다. O157이 있을 때 항생제를 쓰면 독소가 터진다.
 - 약은 맞게 쓴 횟수만큼 레벨이 올라 준비가 빨라진다.
 
-7단계와 끝없는 밤샘 당직(4단계를 깨면 열림)이 있다. 주소에 `?all`을 붙이면 모든 단계가 열린다.
+7단계와 끝없는 밤샘 당직이 있고 처음부터 모두 열려 있다. 순서는 메뉴 위 ‘1시간 코스’ 버튼이 안내한다.
 
 ## 데이터
 
@@ -43,7 +43,7 @@ npm test
 npm run test:e2e
 ```
 
-저장 키는 `antibiotics:progress:v1`, 홈이 읽는 요약은 `jisong-arcade:record:antibiotics`이다.
+기록은 로그인 없이 그 브라우저에만 남는다. 저장 키는 `antibiotics:progress:v1`, 홈이 읽는 요약은 `jisong-arcade:record:antibiotics`이다.
 
 `npm run test:e2e`는 빌드한 결과를 로컬 Worker에서 검사한다.
 

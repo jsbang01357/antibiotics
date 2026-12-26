@@ -64,11 +64,14 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(({ page }) => expect((page as any).errors).toEqual([]));
 
-test("1단계를 깨면 별과 요약이 남고 2단계가 열린다", async ({ page }) => {
+test("처음부터 모든 단계가 열려 있고, 다시 와도 기록이 이어진다", async ({
+  page,
+}) => {
   await page.goto("/antibiotics");
   await page.clock.runFor(300);
   await snap(page, "1-menu");
-  await expect(page.getByRole("button", { name: /비뇨의학과/ })).toBeDisabled();
+  await expect(page.locator(".stage:not(.review):disabled")).toHaveCount(0);
+  await expect(page.locator(".stage")).toHaveCount(9);
   await page.getByRole("button", { name: /동네 의원/ }).click();
   await snap(page, "2-brief");
   await page.getByRole("button", { name: /진료 시작/ }).click();
@@ -83,11 +86,15 @@ test("1단계를 깨면 별과 요약이 남고 2단계가 열린다", async ({ 
   expect(record).toMatchObject({ v: 1, action: "이어하기" });
   await page.reload();
   await page.clock.runFor(300);
-  await expect(page.getByRole("button", { name: /비뇨의학과/ })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: /동네 의원.*★/ }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "오락실 홈" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("마지막 단계까지 약 10개로 완주한다", async ({ page }) => {
-  await page.goto("/antibiotics?all");
+  await page.goto("/antibiotics");
   await page.clock.runFor(300);
   await page.getByRole("button", { name: /감염내과 당직/ }).click();
   await page.getByRole("button", { name: /진료 시작/ }).click();
@@ -98,7 +105,7 @@ test("마지막 단계까지 약 10개로 완주한다", async ({ page }) => {
 });
 
 test("가만히 있으면 지고 오답 노트가 나온다", async ({ page }) => {
-  await page.goto("/antibiotics?all");
+  await page.goto("/antibiotics");
   await page.clock.runFor(300);
   await page.getByRole("button", { name: /중환자실/ }).click();
   await page.getByRole("button", { name: /진료 시작/ }).click();
@@ -189,7 +196,7 @@ test("사전 문제부터 일주일 뒤 확인까지 코스가 이어진다", as
 });
 
 test("틀린 균을 모아 복습하고 금기 환자를 안내한다", async ({ page }) => {
-  await page.goto("/antibiotics?all");
+  await page.goto("/antibiotics");
   await page.evaluate(() =>
     localStorage.setItem(
       "antibiotics:progress:v1",
@@ -210,7 +217,7 @@ test("틀린 균을 모아 복습하고 금기 환자를 안내한다", async ({
 });
 
 test("패혈증은 배양 결과가 나오면 이름을 보여준다", async ({ page }) => {
-  await page.goto("/antibiotics?all");
+  await page.goto("/antibiotics");
   await page.clock.runFor(300);
   await page.getByRole("button", { name: /중환자실/ }).click();
   await page.getByRole("button", { name: /진료 시작/ }).click();
@@ -235,7 +242,7 @@ for (const [width, height] of [
 ])
   test(`${width}×${height}에서 넘치지 않는다`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await page.goto("/antibiotics?all");
+    await page.goto("/antibiotics");
     await page.clock.runFor(300);
     await page.getByRole("button", { name: /감염내과 당직/ }).click();
     await page.getByRole("button", { name: /진료 시작/ }).click();

@@ -274,8 +274,7 @@ export function createCourse(app) {
 
   const testOpen = (name) =>
     !tests[name] &&
-    (app.everything ||
-      name === "pre" ||
+    (name === "pre" ||
       (name === "post"
         ? progress.course.learned.every(Boolean)
         : Boolean(tests.post) && Date.now() >= retestAt(tests.post.at)));
@@ -296,7 +295,7 @@ export function createCourse(app) {
     }[now.type]();
     const node = button(label, act, "primary");
     node.disabled = !act;
-    const early = now.type === "play" && testOpen("post") && !app.everything;
+    const early = now.type === "play" && testOpen("post");
     return h(
       "section.course",
       h(

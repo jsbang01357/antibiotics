@@ -29,8 +29,6 @@ const saveKey = "antibiotics:progress:v1";
 const recordKey = "jisong-arcade:record:antibiotics";
 const soundKey = "jisong-arcade:sound:v1";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const everything = new URLSearchParams(location.search).has("all");
-const endlessAfter = 4; // Clear this many stages to open the endless shift.
 const dialog = el("overlay");
 const scene = createScene(el("board"));
 
@@ -78,9 +76,6 @@ let buttons = new Map();
 
 const starsOf = (i) => Number(progress.stages[i]?.stars) || 0;
 const totalStars = () => stages.reduce((sum, _, i) => sum + starsOf(i), 0);
-const unlocked = (i) =>
-  everything || i === 0 || starsOf(i - 1) > 0 || progress.course.learned[i - 1];
-const endlessOpen = () => everything || starsOf(endlessAfter - 1) > 0;
 const starText = (n) => "★".repeat(n) + "☆".repeat(3 - n);
 
 function save() {
@@ -131,6 +126,13 @@ function showSound() {
 
 // ---------- Screens ----------
 
+/** The open dialog covers the header, so the menu needs its own way out. */
+function homeLink() {
+  const node = h("a.home", "오락실 홈");
+  node.href = "/";
+  return node;
+}
+
 function menu() {
   working = false;
   state = null;
@@ -141,38 +143,27 @@ function menu() {
   hud();
   const list = h(
     "div.stages",
-    ...stages.map((stage, i) => {
-      const open = unlocked(i);
-      const node = button(
+    ...stages.map((stage, i) =>
+      button(
         [
           h("b", String(i + 1)),
           h("span", h("strong", stage.title), h("small", stage.place)),
-          h("i", open ? starText(starsOf(i)) : "잠김"),
+          h("i", starText(starsOf(i))),
         ],
         () => briefing(i),
         "stage",
-      );
-      node.disabled = !open;
-      return node;
-    }),
+      ),
+    ),
   );
   const night = button(
     [
       h("b", "∞"),
-      h(
-        "span",
-        h("strong", endless.title),
-        h(
-          "small",
-          endlessOpen() ? endless.place : `${endlessAfter}단계를 깨면 열려요`,
-        ),
-      ),
+      h("span", h("strong", endless.title), h("small", endless.place)),
       h("i", progress.best ? `${progress.best}명` : ""),
     ],
     () => start(-1),
     "stage.night",
   );
-  night.disabled = !endlessOpen();
   const weakCount = Object.keys(germs).filter((id) => progress.weak[id] > 0);
   const review = button(
     [
@@ -201,7 +192,11 @@ function menu() {
     ),
     course.card(),
     h("div.scroll", list, night, review),
-    button("세균과 약 도감", () => book(menu), "quiet"),
+    h(
+      "div.actions",
+      homeLink(),
+      button("세균과 약 도감", () => book(menu), "quiet"),
+    ),
   ]);
 }
 
@@ -749,7 +744,6 @@ const course = createCourse({
   briefing,
   start,
   starsOf,
-  everything,
   work: () => (working = true),
   beep: (name) => {
     wakeSound();
