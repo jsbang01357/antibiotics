@@ -68,6 +68,7 @@ export function createGame(stage, { seed = 1, mastery = {}, known = {} } = {}) {
     score: 0,
     shots: 0,
     goodShots: 0,
+    escaped: 0,
     exactShots: 0,
     mistakes: {}, // germ id -> count
     hostMistakes: {}, // host id -> count
@@ -427,6 +428,7 @@ export function tick(state) {
     entry.y += entry.speed * entry.boost * slow * step;
   for (const entry of state.field.filter((g) => g.y >= 1)) {
     state.field.splice(state.field.indexOf(entry), 1);
+    state.escaped++;
     state.hearts--;
     state.combo = 0;
     note(state, entry.germ);

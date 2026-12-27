@@ -441,6 +441,7 @@ article small {
   margin-top: 6px;
 }
 .chip {
+  display: inline-block;
   font-size: 12px;
   font-weight: 700;
   border: 1.5px solid var(--drug);

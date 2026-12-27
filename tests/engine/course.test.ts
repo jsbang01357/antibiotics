@@ -11,6 +11,14 @@ const day = 24 * 60 * 60 * 1000;
 const now = new Date("2026-12-24T10:00:00").getTime();
 
 describe("first-line drugs", () => {
+  it("offers a first-line answer for every introductory case in the small cabinet", () => {
+    for (const id of units[0])
+      expect(
+        right(id).some((drug: string) => stages[0].hand.includes(drug)),
+        id,
+      ).toBe(true);
+  });
+
   // Copied by hand from the study chapters, not from data.js.
   it.each([
     ["pyogenes", "penG amox"],
@@ -84,6 +92,29 @@ describe("cases", () => {
     const texts = [...pre, ...post, ...week].map((q) => q.text);
     expect(new Set(texts).size).toBe(60);
   });
+
+  it.each(learn.testNames)(
+    "restores only valid answers in order for %s",
+    (name: string) => {
+      const list = learn.createTest(name, 22);
+      const answers = list
+        .slice(0, 3)
+        .map(({ id }: { id: string }) => ({ id, drug: right(id)[0] }));
+      const draft = { name, seed: 22, answers };
+      const recovered = learn.readTest(draft);
+      expect(learn.scoreTest(recovered.answers)).toBe(3);
+      expect(recovered.answers[1].text).toBe(list[1].text);
+      expect(learn.readTest({ ...draft, answers: [answers[1]] })).toBeNull();
+      expect(
+        learn.readTest({
+          ...draft,
+          answers: [{ ...answers[0], drug: "unknown" }],
+        }),
+      ).toBeNull();
+      expect(learn.readTest({ ...draft, answers: [null] })).toBeNull();
+      expect(learn.readTest(null)).toBeNull();
+    },
+  );
 
   it("does not name the first-line drug in the question", () => {
     for (const [id, item] of Object.entries<any>(items))

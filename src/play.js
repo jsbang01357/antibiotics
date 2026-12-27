@@ -25,6 +25,7 @@ import { createSound } from "./music.js";
 
 const el = (id) => document.getElementById(id);
 const saveKey = "antibiotics:progress:v1";
+const testKey = "antibiotics:test:v1";
 // The arcade home reads only this summary, and shares the sound switch.
 const recordKey = "jisong-arcade:record:antibiotics";
 const soundKey = "jisong-arcade:sound:v1";
@@ -74,7 +75,10 @@ let clock = 0;
 const labels = new Map();
 let buttons = new Map();
 
-const starsOf = (i) => Number(progress.stages[i]?.stars) || 0;
+const starsOf = (i) => {
+  const stars = Number(progress.stages[i]?.stars);
+  return Number.isInteger(stars) && stars >= 0 && stars <= 3 ? stars : 0;
+};
 const totalStars = () => stages.reduce((sum, _, i) => sum + starsOf(i), 0);
 const starText = (n) => "★".repeat(n) + "☆".repeat(3 - n);
 
@@ -95,7 +99,7 @@ let onEscape = null;
 function show(nodes, { escape = null, wide = false } = {}) {
   paused = true;
   onEscape = escape;
-  el("content").replaceChildren(...nodes);
+  el("content").replaceChildren(...nodes.filter((node) => node != null));
   dialog.classList.toggle("wide", wide);
   if (!dialog.open) dialog.showModal();
   dialog.querySelector(".primary")?.focus({ preventScroll: true });
@@ -106,6 +110,7 @@ function show(nodes, { escape = null, wide = false } = {}) {
 function resume() {
   dialog.close();
   paused = false;
+  working = true;
   last = 0;
 }
 dialog.addEventListener("cancel", (event) => {
@@ -342,6 +347,7 @@ function book(back) {
 
 function pause() {
   if (!state || paused) return;
+  working = false;
   show(
     [
       heading("잠깐 멈춤"),
@@ -431,9 +437,13 @@ function finish() {
       h(
         "dl",
         h("div", h("dt", "점수"), h("dd", state.score.toLocaleString("ko-KR"))),
-        h("div", h("dt", "명중"), h("dd", percent(accuracy(state)))),
+        h("div", h("dt", "처방 명중률"), h("dd", percent(accuracy(state)))),
         h("div", h("dt", "1차 약 처방"), h("dd", percent(precision(state)))),
         h("div", h("dt", "최고 연속"), h("dd", String(state.maxCombo))),
+      ),
+      h(
+        "p.note",
+        `처방 ${state.shots}번 중 ${state.goodShots}번 명중 · 놓친 균 ${state.escaped}마리`,
       ),
       grown.length
         ? h("p.grown", "약이 자랐어요! ", ...grown.map((id) => chip(id)))
@@ -691,7 +701,8 @@ function frame(now) {
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
   last = now;
   clock += dt;
-  if (working && !progress.course.tests.post) progress.course.seconds += dt;
+  if (working && !document.hidden && !progress.course.tests.post)
+    progress.course.seconds += dt;
   if (state && !paused) {
     carry += dt;
     while (carry >= step && !paused) {
@@ -736,8 +747,33 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) pause();
 });
 
+// An older tab must not submit its copy over another tab's answers.
+let outdated = false;
+window.addEventListener("storage", (event) => {
+  if (outdated || (event.key !== testKey && event.key !== saveKey)) return;
+  outdated = true;
+  working = false;
+  show([
+    heading("다른 탭에서 기록이 바뀌었어요"),
+    h(
+      "p.note",
+      "이 탭은 잠시 멈췄어요. 저장된 기록을 불러오면 아직 저장하지 않은 이 판은 끝나요.",
+    ),
+    h(
+      "div.actions",
+      homeLink(),
+      button("최신 기록 불러오기", () => location.reload(), "primary"),
+    ),
+  ]);
+});
+
 const course = createCourse({
   progress,
+  draft: read(testKey),
+  saveDraft: (draft) => {
+    write(testKey, draft);
+    if (draft) write(saveKey, progress);
+  },
   save,
   show,
   menu,

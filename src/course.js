@@ -7,6 +7,7 @@ import {
   createTest,
   nextStep,
   question,
+  readTest,
   remaining,
   remember,
   retestAt,
@@ -31,16 +32,17 @@ const dateText = (time) =>
 export function createCourse(app) {
   const { progress, show, menu } = app;
   const { tests } = progress.course;
+  let draft = readTest(app.draft);
   const step = () =>
     nextStep(progress.course, app.starsOf, stages.length, Date.now());
   const scoreOf = (name) =>
     tests[name] ? `${tests[name].score}/${tests[name].total}` : "–";
 
-  /** The whole cabinet every time, so a lucky guess is unlikely. */
-  const cabinet = (choose) =>
+  const cabinet = (choose, choices = Object.keys(drugs)) =>
     h(
       "div.cabinet",
-      ...Object.entries(drugs).map(([id, drug]) => {
+      ...choices.map((id) => {
+        const drug = drugs[id];
         const node = button(drug.name, () => choose(id), "pick");
         node.style.setProperty("--drug", drug.color);
         node.dataset.pick = id;
@@ -48,23 +50,43 @@ export function createCourse(app) {
       }),
     );
 
-  function ask(title, count, text, choose) {
+  function ask(title, count, text, choose, { practice, testing = false } = {}) {
     app.work();
+    const quit = button(testing ? "목록으로" : "그만두기", menu, "quiet");
+    const choices = () =>
+      practice && !practice.full ? stages[0].hand : undefined;
+    const list = h("div.scroll", cabinet(choose, choices()));
+    let actions = quit;
+    if (practice) {
+      const label = () =>
+        practice.full ? `기본 ${stages[0].hand.length}개만` : "전체 보기";
+      const toggle = button(
+        label(),
+        () => {
+          practice.full = !practice.full;
+          toggle.textContent = label();
+          list.replaceChildren(cabinet(choose, choices()));
+          list.scrollTop = 0;
+        },
+        "quiet",
+      );
+      actions = h("div.actions", toggle, quit);
+    }
     show(
       [
         h("div.line", heading(title), h("b.count", count)),
         h("p.case", text),
-        h("div.scroll", cabinet(choose)),
-        button("그만두기", menu, "quiet"),
+        list,
+        actions,
       ],
       { escape: menu, wide: true },
     );
   }
 
-  function drillScreen(drill, title, finish) {
+  function drillScreen(drill, title, finish, practice) {
     const now = question(drill);
     if (!now) return finish(drill);
-    ask(title, `남은 ${remaining(drill)}`, now.text, (drug) => {
+    const choose = (drug) => {
       const { id, result, done, ok } = answer(drill, drug);
       if (done) {
         const { memory } = progress.course;
@@ -83,10 +105,18 @@ export function createCourse(app) {
           h("p.case", now.text),
           h(`p.verdict.${kind}`, `${drugs[drug].name} — ${verdict}`),
           h("div.scroll", answerCard(items[id])),
-          button("다음", () => drillScreen(drill, title, finish), "primary"),
+          button(
+            "다음",
+            () => drillScreen(drill, title, finish, practice),
+            "primary",
+          ),
         ],
         { escape: menu, wide: true },
       );
+    };
+    // Other units can be mixed into a first-stage drill as warmups.
+    ask(title, `남은 ${remaining(drill)}`, now.text, choose, {
+      practice: units[0].includes(now.id) ? practice : undefined,
     });
   }
 
@@ -96,7 +126,7 @@ export function createCourse(app) {
     const { memory } = progress.course;
     const extra = warmups(memory, progress.weak, units[unit]);
     const drill = createDrill(units[unit], extra, seedNow());
-    drillScreen(drill, `${unit + 1}단계 익히기`, () => {
+    const finish = () => {
       progress.course.learned[unit] = true;
       app.save();
       app.beep("win");
@@ -125,7 +155,13 @@ export function createCourse(app) {
         ],
         { escape: menu },
       );
-    });
+    };
+    drillScreen(
+      drill,
+      `${unit + 1}단계 익히기`,
+      finish,
+      unit === 0 ? { full: false } : undefined,
+    );
   }
 
   function review(ids) {
@@ -151,8 +187,10 @@ export function createCourse(app) {
   }
 
   function test(name) {
-    const list = createTest(name, seedNow());
-    const answers = [];
+    const pending = draft?.name === name ? draft : null;
+    const seed = pending?.seed ?? seedNow();
+    const list = createTest(name, seed);
+    const answers = pending?.answers ?? [];
     const next = () => {
       const now = list[answers.length];
       if (!now) return testDone(name, answers);
@@ -162,10 +200,20 @@ export function createCourse(app) {
         now.text,
         (drug) => {
           answers.push({ ...now, drug });
+          if (answers.length < list.length) {
+            draft = { name, seed, answers };
+            app.saveDraft({
+              name,
+              seed,
+              answers: answers.map(({ id, drug }) => ({ id, drug })),
+            });
+          }
           next();
         },
+        { testing: true },
       );
     };
+    if (pending) return next();
     show(
       [
         h("div.title", heading(titles[name])),
@@ -173,6 +221,7 @@ export function createCourse(app) {
           "ul.rules",
           h("li", `증례 ${list.length}개에 가장 먼저 쓸 약을 하나씩 골라요.`),
           h("li", "시간 제한은 없고, 1차 약만 점수가 돼요."),
+          h("li", "도중에 나가도 이 브라우저에서 다음 문제부터 이어갑니다."),
           name === "pre"
             ? h("li", "몰라도 괜찮아요. 얼마나 늘었는지 비교하려고 풀어요.")
             : h("li", "앞에서 본 적 없는 새 증례예요."),
@@ -193,6 +242,8 @@ export function createCourse(app) {
     const score = scoreTest(answers);
     tests[name] = { score, total: answers.length, at: Date.now() };
     app.save();
+    draft = null;
+    app.saveDraft(null);
     app.beep("win");
     const wrong = answers.filter(({ id, drug }) => grade(id, drug) !== "first");
     const notes = {
@@ -281,10 +332,19 @@ export function createCourse(app) {
 
   /** The top of the menu: one button for whatever comes next. */
   function card() {
-    const now = step();
+    const resume =
+      draft &&
+      testOpen(draft.name) &&
+      (draft.name !== "pre" || !progress.course.learned.some(Boolean));
+    const now = resume ? { type: "test", name: draft.name } : step();
     const learned = progress.course.learned.filter(Boolean).length;
     const [label, act] = {
-      test: () => [`${titles[now.name]} 20개`, () => test(now.name)],
+      test: () => [
+        resume
+          ? `${titles[now.name]} 이어서 · ${draft.answers.length + 1}/20`
+          : `${titles[now.name]} 20개`,
+        () => test(now.name),
+      ],
       review: () => [`오늘 복습 ${now.ids.length}개`, () => review(now.ids)],
       learn: () => [`${now.unit + 1}단계 익히기`, () => app.briefing(now.unit)],
       play: () => [`${now.unit + 1}단계 진료`, () => app.briefing(now.unit)],

@@ -1,4 +1,5 @@
 import { grade, items, tested } from "./cases.js";
+import { drugs } from "./data.js";
 import { random, shuffle } from "./game.js";
 
 const day = 24 * 60 * 60 * 1000;
@@ -90,6 +91,34 @@ export function createTest(name, seed = 1) {
     id,
     text: items[id].test[form],
   }));
+}
+
+/** Resume only if the answers still match the same test and case order. */
+export function readTest(draft) {
+  if (!testNames.includes(draft?.name) || !Number.isSafeInteger(draft.seed))
+    return null;
+  const { answers, name, seed } = draft;
+  if (
+    !Array.isArray(answers) ||
+    !answers.length ||
+    answers.length >= tested.length
+  )
+    return null;
+  const list = createTest(name, seed);
+  if (
+    !answers.every(
+      (a, i) =>
+        a?.id === list[i].id &&
+        typeof a.drug === "string" &&
+        Object.hasOwn(drugs, a.drug),
+    )
+  )
+    return null;
+  return {
+    name,
+    seed,
+    answers: answers.map(({ drug }, i) => ({ ...list[i], drug })),
+  };
 }
 
 /** Only a first-line drug scores. */

@@ -131,24 +131,98 @@ async function answerCase(page: Page, drug?: string) {
   await page.locator(`[data-pick="${drug ?? answerOf[text!]}"]`).click();
 }
 
+test("시험을 중단해도 문제 순서와 답을 유지하고 제출 뒤에는 점수만 남긴다", async ({
+  page,
+}) => {
+  await page.goto("/antibiotics");
+  await page.getByRole("button", { name: "사전 문제 20개" }).click();
+  await page.getByRole("button", { name: "시작", exact: true }).click();
+  for (let i = 0; i < 7; i++) await answerCase(page);
+  const eighth = await page.locator(".case").innerText();
+  await page.keyboard.press("Escape");
+  const resume = page.getByRole("button", { name: "사전 문제 이어서 · 8/20" });
+  await expect(resume).toBeVisible();
+  await page.reload();
+  await snap(page, "test-resume");
+  await resume.click();
+  await expect(page.locator(".case")).toHaveText(eighth);
+  await expect(page.locator(".count")).toHaveText("8/20");
+  for (let i = 7; i < 20; i++) await answerCase(page);
+  await expect(page.locator(".stars")).toHaveText("20/20");
+  await expect(page.locator("#content")).not.toContainText("null");
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("antibiotics:test:v1")!),
+    ),
+  ).toBeNull();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "1단계 익히기" }),
+  ).toBeVisible();
+});
+
+test("다른 탭이 답을 저장하면 이전 탭에서 덮어쓰지 않고 이어 푼다", async ({
+  page,
+}) => {
+  const other = await page.context().newPage();
+  for (const tab of [page, other]) {
+    await tab.goto("/antibiotics");
+    await tab.getByRole("button", { name: "사전 문제 20개" }).click();
+    await tab.getByRole("button", { name: "시작", exact: true }).click();
+  }
+  await answerCase(other);
+  const next = await other.locator(".case").innerText();
+  await expect(page.locator("[data-pick]")).toHaveCount(0);
+  await page.getByRole("button", { name: "최신 기록 불러오기" }).click();
+  await page.getByRole("button", { name: "사전 문제 이어서 · 2/20" }).click();
+  await expect(page.locator(".case")).toHaveText(next);
+  await other.close();
+});
+
+test("별이 잘못 저장된 단계가 있어도 다른 단계의 별은 남는다", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "antibiotics:progress:v1",
+      JSON.stringify({ stages: [{ stars: 4 }, { stars: 2 }] }),
+    ),
+  );
+  await page.goto("/antibiotics");
+  await expect(page.locator(".stage").nth(0)).toContainText("☆☆☆");
+  await expect(page.locator(".stage").nth(1)).toContainText("★★☆");
+});
+
 test("사전 문제부터 일주일 뒤 확인까지 코스가 이어진다", async ({ page }) => {
   await page.goto("/antibiotics");
   await page.clock.runFor(300);
   await page.getByRole("button", { name: "사전 문제 20개" }).click();
   await page.getByRole("button", { name: "시작", exact: true }).click();
+  await expect(page.locator("[data-pick]")).toHaveCount(20);
   await snap(page, "12-test");
   for (let i = 0; i < 20; i++)
     await answerCase(page, i < 15 ? "rest" : undefined);
   await expect(page.locator(".strip b").first()).toHaveText(/\/20$/);
   await expect(page.getByText("틀린 증례")).toHaveCount(0);
+  await expect(page.locator("#content")).not.toContainText("null");
   await snap(page, "13-pre-done");
   await page.getByRole("button", { name: "1단계 시작" }).click();
   await snap(page, "14-brief");
   await page.getByRole("button", { name: /익히기 · 6문제/ }).click();
+  await expect(page.locator("[data-pick]")).toHaveCount(3);
+  const firstCase = await page.locator(".case").innerText();
+  await snap(page, "first-drill");
+  await page.getByRole("button", { name: "전체 보기" }).click();
+  await expect(page.locator("[data-pick]")).toHaveCount(20);
+  await page.getByRole("button", { name: "기본 3개만" }).click();
+  await expect(page.locator("[data-pick]")).toHaveCount(3);
+  await expect(page.locator(".case")).toHaveText(firstCase);
+  await page.getByRole("button", { name: "전체 보기" }).click();
   await answerCase(page, "lzd");
   await expect(page.locator(".verdict")).toBeVisible();
   await snap(page, "15-wrong");
   await page.getByRole("button", { name: "다음" }).click();
+  await expect(page.locator("[data-pick]")).toHaveCount(20);
   for (let i = 0; i < 12; i++) {
     if (await page.getByRole("heading", { name: "익히기 끝!" }).count()) break;
     await answerCase(page);
@@ -180,6 +254,7 @@ test("사전 문제부터 일주일 뒤 확인까지 코스가 이어진다", as
   await page.reload();
   await page.clock.runFor(300);
   await page.getByRole("button", { name: "오늘 복습 3개" }).click();
+  await expect(page.locator("[data-pick]")).toHaveCount(20);
   for (let i = 0; i < 3; i++) {
     await answerCase(page);
     await page.getByRole("button", { name: "다음" }).click();

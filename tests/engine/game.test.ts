@@ -136,6 +136,16 @@ describe("rules", () => {
     expect(game.fire(state, "rest").kills[0].germ).toBe("stec");
   });
 
+  it("counts a germ crossing the line separately from shots and resistance", () => {
+    const state = field(["mssa"], ["cefaz"]);
+    state.field[0].y = 1;
+    game.tick(state);
+    game.tick(state);
+    expect(state.escaped).toBe(1);
+    expect(state.shots).toBe(0);
+    expect(state.hearts).toBe(game.maxHearts - 1);
+  });
+
   it("locks the drug and costs a heart when resistance fills up", () => {
     const state = field(["esbl"], ["mero"]);
     state.gauge = 95;
