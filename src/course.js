@@ -50,9 +50,19 @@ export function createCourse(app) {
       }),
     );
 
-  function ask(title, count, text, choose, { practice, testing = false } = {}) {
+  function ask(
+    title,
+    count,
+    text,
+    choose,
+    { practice, testing = false, resumable = false } = {},
+  ) {
     app.work();
-    const quit = button(testing ? "목록으로" : "그만두기", menu, "quiet");
+    const quit = button(
+      testing || resumable ? "목록으로" : "그만두기",
+      menu,
+      "quiet",
+    );
     const choices = () =>
       practice && !practice.full ? stages[0].hand : undefined;
     const list = h("div.scroll", cabinet(choose, choices()));
@@ -64,6 +74,7 @@ export function createCourse(app) {
         label(),
         () => {
           practice.full = !practice.full;
+          app.save();
           toggle.textContent = label();
           list.replaceChildren(cabinet(choose, choices()));
           list.scrollTop = 0;
@@ -84,7 +95,7 @@ export function createCourse(app) {
   }
 
   function drillScreen(drill, title, finish, options = {}) {
-    const { practice, unscored } = options;
+    const { practice, unscored, unit } = options;
     const now = question(drill);
     if (!now) return finish(drill);
     const choose = (drug) => {
@@ -92,8 +103,13 @@ export function createCourse(app) {
       if (done && !unscored) {
         const { memory } = progress.course;
         progress.course.memory = remember(memory, id, ok, Date.now());
-        app.save();
       }
+      if (unit !== undefined) {
+        const finished = !drill.queue.length;
+        progress.course.drills[unit] = finished ? null : drill;
+        if (finished) progress.course.learned[unit] = true;
+      }
+      if (unit !== undefined || (done && !unscored)) app.save();
       app.beep(result === "first" ? "exact" : "miss");
       const [verdict, kind] = verdicts[result];
       show(
@@ -117,6 +133,7 @@ export function createCourse(app) {
     };
     // Other units can be mixed into a first-stage drill as warmups.
     ask(title, `남은 ${remaining(drill)}`, now.text, choose, {
+      resumable: unit !== undefined,
       practice: units[0].includes(now.id) ? practice : undefined,
     });
   }
@@ -124,12 +141,14 @@ export function createCourse(app) {
   const missedCards = (ids) => ids.map((id) => answerCard(items[id]));
 
   function learn(unit) {
-    const { memory } = progress.course;
-    const extra = warmups(memory, progress.weak, units[unit]);
-    const drill = createDrill(units[unit], extra, seedNow());
-    const finish = () => {
-      progress.course.learned[unit] = true;
+    const { memory, drills } = progress.course;
+    if (!drills[unit]) {
+      const extra = warmups(memory, progress.weak, units[unit]);
+      drills[unit] = createDrill(units[unit], extra, seedNow());
       app.save();
+    }
+    const drill = drills[unit];
+    const finish = () => {
       app.beep("win");
       const missed = Object.keys(drill.missed);
       show(
@@ -157,12 +176,10 @@ export function createCourse(app) {
         { escape: menu },
       );
     };
-    drillScreen(
-      drill,
-      `${unit + 1}단계 익히기`,
-      finish,
-      unit === 0 ? { practice: { full: false } } : undefined,
-    );
+    drillScreen(drill, `${unit + 1}단계 익히기`, finish, {
+      unit,
+      practice: unit === 0 ? drill : undefined,
+    });
   }
 
   function review(ids, unscored = false) {
@@ -368,7 +385,13 @@ export function createCourse(app) {
         () => test(now.name),
       ],
       review: () => [`오늘 복습 ${now.ids.length}개`, () => review(now.ids)],
-      learn: () => [`${now.unit + 1}단계 익히기`, () => app.briefing(now.unit)],
+      learn: () =>
+        progress.course.drills[now.unit]
+          ? [
+              `${now.unit + 1}단계 익히기 이어서 · 남은 ${remaining(progress.course.drills[now.unit])}개`,
+              () => learn(now.unit),
+            ]
+          : [`${now.unit + 1}단계 익히기`, () => app.briefing(now.unit)],
       play: () => [`${now.unit + 1}단계 진료`, () => app.briefing(now.unit)],
       rest: () => [
         now.at ? `${dateText(now.at)}에 다시 확인해요` : "코스를 모두 마쳤어요",

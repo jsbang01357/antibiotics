@@ -125,6 +125,27 @@ describe("cases", () => {
 });
 
 describe("drill", () => {
+  it("단계별 익히기 순서, 오답과 추가 문제를 보존하고 깨진 대기열은 거른다", () => {
+    const draft = learn.createDrill(units[0], units[1].slice(0, 2), 7);
+    learn.answer(draft, "lzd");
+    const copy = learn.readDrill(JSON.parse(JSON.stringify(draft)), units[0]);
+    expect(copy).toEqual(draft);
+    expect(learn.question(copy)).toEqual(learn.question(draft));
+    const id = draft.queue[0];
+    for (const broken of [
+      { queue: null },
+      { queue: [id, id] },
+      { queue: ["__proto__"] },
+      { queue: [] },
+      { left: { ...draft.left, [id]: 0 } },
+      { turn: 2 },
+      { asked: { [id]: -3 } },
+      { missed: { stale: true } },
+      { missed: null },
+    ]) {
+      expect(learn.readDrill({ ...draft, ...broken }, units[0])).toBeNull();
+    }
+  });
   it("asks new items twice with different cases", () => {
     const drill = learn.createDrill(units[0], [], 1);
     const texts: string[] = [];

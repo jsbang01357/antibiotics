@@ -1,6 +1,7 @@
 import { drugs, endless, germs, hosts, preferred, stages } from "./data.js";
 import { items, units } from "./cases.js";
 import { createCourse } from "./course.js";
+import { readDrill, remaining } from "./learn.js";
 import { button, chip, germCard, h, heading, hostCard } from "./dom.js";
 import {
   accuracy,
@@ -63,6 +64,7 @@ const progress = {
   known: { ...object(saved?.known) }, // germ id -> how surely it is treated
   course: {
     tests: { ...object(saved?.course?.tests) },
+    drills: units.map((unit, i) => readDrill(saved?.course?.drills?.[i], unit)),
     learned: stages.map((_, i) => saved?.course?.learned?.[i] === true),
     memory: { ...object(saved?.course?.memory) },
     seconds: Number(saved?.course?.seconds) || 0,
@@ -164,7 +166,16 @@ function menu() {
       button(
         [
           h("b", String(i + 1)),
-          h("span", h("strong", stage.title), h("small", stage.place)),
+          h(
+            "span",
+            h("strong", stage.title),
+            h(
+              "small",
+              progress.course.drills[i]
+                ? `익히기 · ${remaining(progress.course.drills[i])}개 남음`
+                : stage.place,
+            ),
+          ),
           h("i", starText(starsOf(i))),
         ],
         () => briefing(i),
@@ -254,6 +265,7 @@ function briefing(i) {
   const seen = new Set(stages.slice(0, i).flatMap((s) => s.germs));
   const fresh = stage.germs.filter((id) => !seen.has(id));
   const learned = progress.course.learned[i];
+  const draft = progress.course.drills[i];
   const met = new Set(stages.slice(0, i).flatMap((s) => s.hosts?.list ?? []));
   const guests = (stage.hosts?.list ?? []).filter((id) => !met.has(id));
   const firstSepsis = stage.sepsis && !stages.slice(0, i).some((s) => s.sepsis);
@@ -298,7 +310,11 @@ function briefing(i) {
         "div.actions",
         button("목록", menu, "quiet"),
         button(
-          learned ? "다시 익히기" : `익히기 · ${units[i].length * 2}문제`,
+          draft
+            ? `이어서 익히기 · ${remaining(draft)}개`
+            : learned
+              ? "다시 익히기"
+              : `익히기 · ${units[i].length * 2}문제`,
           () => course.learn(i),
           learned ? "quiet" : "primary",
         ),

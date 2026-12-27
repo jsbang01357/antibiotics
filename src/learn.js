@@ -28,7 +28,61 @@ export function createDrill(fresh, review = [], seed = 1) {
     asked: {},
     missed: {}, // Items that were wrong at least once.
     total: fresh.length * 2 + review.length,
+    full: false,
     turn: Math.floor(rand() * 2),
+  };
+}
+
+/** Reject just this unit if its cases changed or its saved queue is damaged. */
+export function readDrill(value, fresh) {
+  if (
+    !value ||
+    !Array.isArray(value.queue) ||
+    !value.queue.length ||
+    ![0, 1].includes(value.turn)
+  )
+    return null;
+  const { queue, left, asked, missed, turn } = value;
+  if (
+    ![left, asked, missed].every(
+      (map) => map && typeof map === "object" && !Array.isArray(map),
+    )
+  )
+    return null;
+  const ids = Object.keys(left);
+  const pending = new Set(queue);
+  if (
+    pending.size !== queue.length ||
+    ids.length > fresh.length + 4 ||
+    !fresh.every((id) => Object.hasOwn(left, id)) ||
+    !queue.every((id) => typeof id === "string" && Object.hasOwn(left, id)) ||
+    !ids.every(
+      (id) =>
+        Object.hasOwn(items, id) &&
+        [0, 1, 2].includes(left[id]) &&
+        pending.has(id) === left[id] > 0 &&
+        (left[id] > 0 || asked[id] > 0),
+    ) ||
+    !Object.entries(asked).every(
+      ([id, n]) =>
+        Object.hasOwn(left, id) &&
+        Number.isSafeInteger(n) &&
+        n >= 1 &&
+        n < 1000000,
+    ) ||
+    !Object.keys(missed).every(
+      (id) => Object.hasOwn(asked, id) && missed[id] === true,
+    )
+  )
+    return null;
+  return {
+    queue,
+    left,
+    asked,
+    missed,
+    total: fresh.length + ids.length,
+    turn,
+    full: value.full === true,
   };
 }
 

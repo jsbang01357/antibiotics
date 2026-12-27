@@ -260,6 +260,46 @@ test("별이 잘못 저장된 단계가 있어도 다른 단계의 별은 남는
   await expect(page.locator(".stage").nth(1)).toContainText("★★☆");
 });
 
+test("익히기 중 틀린 뒤 목록과 새로고침을 거쳐도 순서와 오답을 잃지 않는다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/antibiotics");
+  await page.clock.runFor(300);
+  await page.locator(".stage").first().click();
+  await page.getByRole("button", { name: /익히기 · 6문제/ }).click();
+  await page.getByRole("button", { name: "전체 보기" }).click();
+  await answerCase(page, "lzd");
+  await page.getByRole("button", { name: "다음" }).click();
+  await answerCase(page);
+  await page.getByRole("button", { name: "다음" }).click();
+  const text = await page.locator(".case").innerText();
+  const saved = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem("antibiotics:progress:v1")!).course,
+    );
+  const before = await saved();
+  expect(Object.keys(before.drills[0].missed)).toHaveLength(1);
+  await page.getByRole("button", { name: "목록으로" }).click();
+  await page.reload();
+  await page.clock.runFor(300);
+  await expect(page.locator(".stage").first()).toContainText("5개 남음");
+  await page.locator(".stage").first().click();
+  await snap(page, "resume-lesson");
+  await page.getByRole("button", { name: "이어서 익히기 · 5개" }).click();
+  await expect(page.locator("[data-pick]")).toHaveCount(20);
+  await expect(page.locator(".case")).toHaveText(text);
+  expect(await saved()).toEqual(before);
+  for (let i = 0; i < 5; i++) {
+    await answerCase(page);
+    await page.getByRole("button", { name: "다음" }).click();
+  }
+  await expect(page.getByRole("heading", { name: "익히기 끝!" })).toBeVisible();
+  await expect(page.getByText("한 번 더 보고 가요")).toBeVisible();
+  expect((await saved()).drills[0]).toBeNull();
+  expect((await saved()).learned[0]).toBe(true);
+});
+
 test("사전 문제부터 일주일 뒤 확인까지 코스가 이어진다", async ({ page }) => {
   await page.goto("/antibiotics");
   await page.clock.runFor(300);
