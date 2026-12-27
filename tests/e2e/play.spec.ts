@@ -141,6 +141,49 @@ test("가만히 있으면 지고 오답 노트가 나온다", async ({ page }) =
   await page.getByRole("button", { name: /오답 \d+개 연습하기/ }).click();
   await expect(page.getByRole("heading", { name: "오답 연습" })).toBeVisible();
   await expect(page.locator("[data-pick]")).toHaveCount(20);
+  const last = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("antibiotics:progress:v1")!),
+  );
+  expect(last.recentCases.length).toBeGreaterThan(0);
+  await page.reload();
+  await page
+    .getByRole("button", {
+      name: `지난 진료 오답 ${last.recentCases.length}개 연습하기`,
+    })
+    .click();
+  await expect(page.getByRole("heading", { name: "오답 연습" })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("antibiotics:progress:v1")!).course
+          .memory,
+    ),
+  ).toEqual(last.course.memory);
+});
+
+test("도감에서 띄어쓰기와 대소문자에 관계없이 검색하고 탭을 바꾼다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/antibiotics");
+  await page.getByRole("button", { name: "세균과 약 도감" }).click();
+  const search = page.getByRole("searchbox");
+  await search.fill("M rSa");
+  await expect(
+    page.locator("article.germ strong").filter({ hasText: /^MRSA$/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /약장 \d+/ }).click();
+  await expect(search).toHaveValue("M rSa");
+  await expect(page.locator("article.drug").first()).toContainText("MRSA");
+  await snap(page, "book-search");
+  await search.fill("검색결과없음");
+  await expect(page.getByText("이 탭에 검색 결과가 없어요.")).toBeVisible();
+  await search.fill("");
+  await expect(page.locator("article.drug")).toHaveCount(20);
+  await page.getByRole("button", { name: "닫기" }).click();
+  await expect(
+    page.getByRole("heading", { name: "항생제 키우기" }),
+  ).toBeVisible();
 });
 
 const answerOf = Object.fromEntries(

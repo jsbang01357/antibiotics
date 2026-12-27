@@ -1,5 +1,5 @@
 import { drugs, endless, germs, hosts, preferred, stages } from "./data.js";
-import { units } from "./cases.js";
+import { items, units } from "./cases.js";
 import { createCourse } from "./course.js";
 import { button, chip, germCard, h, heading, hostCard } from "./dom.js";
 import {
@@ -55,6 +55,11 @@ const progress = {
   mastery: { ...object(saved?.mastery) },
   best: Number(saved?.best) || 0,
   weak: { ...object(saved?.weak) }, // germ id -> how much it needs practice
+  recentCases: Array.isArray(saved?.recentCases)
+    ? saved.recentCases.filter(
+        (id) => typeof id === "string" && Object.hasOwn(items, id),
+      )
+    : [],
   known: { ...object(saved?.known) }, // germ id -> how surely it is treated
   course: {
     tests: { ...object(saved?.course?.tests) },
@@ -196,7 +201,13 @@ function menu() {
       h("p", "증례로 익히고, 날아오는 세균을 1차 약으로 막으세요!"),
     ),
     course.card(),
-    h("div.scroll", list, night, review),
+    h(
+      "div.scroll",
+      course.retryCases(progress.recentCases, "지난 진료 "),
+      list,
+      night,
+      review,
+    ),
     h(
       "div.actions",
       homeLink(),
@@ -323,12 +334,34 @@ function book(back) {
       }),
     환자: () => Object.keys(hosts).map(hostCard),
   };
+  const search = h("input.lookup");
+  search.type = "search";
+  search.placeholder = "세균·약·환자 검색";
+  search.setAttribute("aria-label", search.placeholder);
+  search.autocomplete = "off";
+  const key = (text) => text.toLowerCase().replace(/[\s.\-/]/g, "");
+  const index = Object.entries(pages).map(([name, make]) => ({
+    name,
+    cards: make().map((node) => ({ node, text: key(node.textContent) })),
+  }));
+  let current = "세균";
   function open(name) {
-    for (const tab of tabs.children)
-      tab.setAttribute("aria-pressed", tab.textContent === name);
-    body.replaceChildren(...pages[name]());
+    current = name;
+    const query = key(search.value);
+    index.forEach(({ name: label, cards }, i) => {
+      const matches = cards.filter((card) => card.text.includes(query));
+      const tab = tabs.children[i];
+      tab.textContent = query ? `${label} ${matches.length}` : label;
+      tab.setAttribute("aria-pressed", String(label === name));
+      if (label === name) {
+        body.replaceChildren(...matches.map((card) => card.node));
+        if (!matches.length)
+          body.append(h("p.note", "이 탭에 검색 결과가 없어요."));
+      }
+    });
     body.scrollTop = 0;
   }
+  search.oninput = () => open(current);
   tabs.append(
     ...Object.keys(pages).map((name) => button(name, () => open(name))),
   );
@@ -337,6 +370,7 @@ function book(back) {
     [
       heading("도감"),
       h("p.note", "진한 약이 1차예요. 맞게 쓴 횟수만큼 약이 자라요."),
+      search,
       tabs,
       body,
       button("닫기", back, "primary"),
@@ -394,6 +428,10 @@ function finish() {
   progress.mastery = state.mastery;
   progress.weak = updateWeak(progress.weak, state);
   progress.known = updateKnown(progress.known, state);
+  // Save only case identifiers from gameplay, never a test question or answer.
+  progress.recentCases = Object.keys(state.caseMistakes)
+    .filter((id) => Object.hasOwn(items, id))
+    .sort((a, b) => state.caseMistakes[b] - state.caseMistakes[a]);
   if (night) progress.best = Math.max(progress.best, state.cured);
   else if (won && !review) {
     const old = progress.stages[stageIndex];
@@ -457,11 +495,7 @@ function finish() {
         ? h("p.grown", "약이 자랐어요! ", ...grown.map((id) => chip(id)))
         : null,
       wrong.length || wrongHosts.length ? h("h2", "오답 노트") : null,
-      course.retryCases(
-        Object.keys(state.caseMistakes).sort(
-          (a, b) => state.caseMistakes[b] - state.caseMistakes[a],
-        ),
-      ),
+      course.retryCases(progress.recentCases),
       ...wrongHosts.map(hostCard),
       ...wrong.map(([id]) => germCard(id)),
     ),

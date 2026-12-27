@@ -195,13 +195,13 @@ export function createCourse(app) {
     );
   }
 
-  function retryCases(ids) {
+  function retryCases(ids, prefix = "") {
     const available = [...new Set(ids)].filter((id) =>
       Object.hasOwn(items, id),
     );
     if (!available.length) return null;
     return button(
-      `오답 ${available.length}개 연습하기`,
+      `${prefix}오답 ${available.length}개 연습하기`,
       () => review(available, true),
       "retry-cases",
     );

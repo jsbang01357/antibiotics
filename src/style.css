@@ -470,6 +470,16 @@ article small {
   line-height: 1.5;
   word-break: keep-all;
 }
+.lookup {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  font-size: 16px;
+  background: white;
+}
 .tabs {
   display: flex;
   gap: 6px;
