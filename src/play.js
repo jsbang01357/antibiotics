@@ -75,6 +75,8 @@ let audioOn = read(soundKey) !== false;
 let sound = null;
 let state = null;
 let stageIndex = 0;
+let slowPractice = false;
+let roundSeed = 0;
 let paused = true;
 let working = false; // Counts study time everywhere but on the menu.
 let last = 0;
@@ -155,6 +157,7 @@ function homeLink() {
 
 function menu() {
   working = false;
+  slowPractice = false;
   state = null;
   scene.clear();
   clearLabels();
@@ -276,6 +279,11 @@ function briefing(i) {
       h("div.title", h("small", `${i + 1}단계`), heading(stage.title)),
       h(
         "div.scroll",
+        button(
+          "속도 반으로 연습 · 기록 제외",
+          () => start(i, true),
+          "quiet practice",
+        ),
         h("h2", "새로 만나는 균"),
         ...fresh.map((id) => germCard(id, stage.hand)),
         guests.length ? h("h2", "약을 가려 써야 하는 환자") : null,
@@ -409,14 +417,19 @@ function pause() {
   working = false;
   show(
     [
-      heading("잠깐 멈춤"),
+      heading(slowPractice ? "연습 잠깐 멈춤" : "잠깐 멈춤"),
       button("계속하기", resume, "primary"),
       button(
         "도감 보기",
         () => book(() => (dialog.close(), (paused = false), pause())),
         "quiet",
       ),
-      button("처음부터 다시", () => start(stageIndex), "quiet"),
+      button(
+        "처음부터 다시",
+        () =>
+          start(stageIndex, slowPractice, slowPractice ? roundSeed : undefined),
+        "quiet",
+      ),
       button("그만두고 단계 목록", menu, "quiet"),
     ],
     { escape: resume },
@@ -442,6 +455,36 @@ function perkScreen() {
 
 function finish() {
   const won = state.finished === "win";
+  if (slowPractice) {
+    const missed = Object.keys(state.mistakes).sort(
+      (a, b) => state.mistakes[b] - state.mistakes[a],
+    );
+    working = false;
+    beep(won ? "win" : "lose");
+    show([
+      heading("연습 끝"),
+      h(
+        "p.note",
+        `완치 ${state.cured}/${state.stage.goal}명 · 1차 약 처방 ${Math.floor(precision(state) * 100 + 1e-9)}%\n별, 약 레벨과 오답 기록은 그대로예요.`,
+      ),
+      h(
+        "div.scroll",
+        ...Object.keys(state.hostMistakes).map(hostCard),
+        ...missed.map((id) => germCard(id, state.hand)),
+      ),
+      button(
+        "같은 판 다시 연습",
+        () => start(stageIndex, true, roundSeed),
+        "quiet",
+      ),
+      h(
+        "div.actions",
+        button("목록", menu, "quiet"),
+        button("보통 속도로 도전", () => start(stageIndex), "primary"),
+      ),
+    ]);
+    return;
+  }
   const night = stageIndex === -1;
   const review = stageIndex === -2;
   const earned = stars(state);
@@ -520,6 +563,13 @@ function finish() {
         ? h("p.grown", "약이 자랐어요! ", ...grown.map((id) => chip(id)))
         : null,
       wrong.length || wrongHosts.length ? h("h2", "오답 노트") : null,
+      !won && stageIndex >= 0
+        ? button(
+            "방금 판 느리게 연습 · 기록 제외",
+            () => start(stageIndex, true, roundSeed),
+            "quiet practice",
+          )
+        : null,
       course.retryCases(progress.recentCases),
       ...wrongHosts.map(hostCard),
       ...wrong.map(([id]) => germCard(id)),
@@ -542,12 +592,14 @@ function finish() {
 
 // ---------- Playing ----------
 
-function start(i) {
+function start(i, slow = false, seed = (Math.random() * 2 ** 32) >>> 0) {
   wakeSound();
   working = true;
+  slowPractice = slow;
+  roundSeed = seed;
   stageIndex = i;
   state = createGame(i === -1 ? endless : i === -2 ? practice : stages[i], {
-    seed: (Math.random() * 2 ** 32) >>> 0,
+    seed,
     mastery: progress.mastery,
     known: progress.known,
   });
@@ -555,7 +607,11 @@ function start(i) {
   scene.clear();
   clearLabels();
   dealHand();
-  say("균이 다가오면 듣는 약을 누르세요.");
+  say(
+    slowPractice
+      ? "절반 속도 연습 · 별과 약 레벨은 그대로예요."
+      : "균이 다가오면 듣는 약을 누르세요.",
+  );
   carry = 0;
   resume();
 }
@@ -631,11 +687,11 @@ function handleEvents() {
   if (state.finished) {
     paused = true;
     const done = state;
-    setTimeout(() => state === done && finish(), 650);
+    setTimeout(() => !outdated && state === done && finish(), 650);
   } else if (state.pendingPerk) {
     paused = true;
     const at = state;
-    setTimeout(() => state === at && perkScreen(), 450);
+    setTimeout(() => !outdated && state === at && perkScreen(), 450);
   }
 }
 
@@ -738,7 +794,14 @@ function hud() {
   el("hearts").setAttribute("aria-label", `체력 ${maxHearts}칸 중 ${hearts}칸`);
   const goal = state?.stage.endless ? "" : `/${state?.stage.goal ?? 0}`;
   setText(el("cured"), state ? `완치 ${state.cured}${goal}` : "항생제 키우기");
-  setText(el("score"), state ? state.score.toLocaleString("ko-KR") : "");
+  setText(
+    el("score"),
+    slowPractice
+      ? "연습 ×0.5"
+      : state
+        ? state.score.toLocaleString("ko-KR")
+        : "",
+  );
   const gauge = state?.gauge ?? 0;
   el("gauge").querySelector("i").style.width = gauge + "%";
   el("gauge").classList.toggle("high", gauge > 65);
@@ -773,10 +836,15 @@ function frame(now) {
   const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
   last = now;
   clock += dt;
-  if (working && !document.hidden && !progress.course.tests.post)
+  if (
+    working &&
+    !slowPractice &&
+    !document.hidden &&
+    !progress.course.tests.post
+  )
     progress.course.seconds += dt;
   if (state && !paused) {
-    carry += dt;
+    carry += slowPractice ? dt / 2 : dt;
     while (carry >= step && !paused) {
       tick(state);
       carry -= step;

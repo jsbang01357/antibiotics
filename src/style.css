@@ -696,6 +696,14 @@ dd {
   width: 100%;
   margin-top: 6px;
 }
+button.practice {
+  width: 100%;
+  min-height: 44px;
+  background: #e3efff;
+  color: #1b486c;
+  font-size: 14px;
+  margin-block: 4px;
+}
 .schedule p {
   overflow-wrap: anywhere;
 }

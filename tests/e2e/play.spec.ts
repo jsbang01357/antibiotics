@@ -114,6 +114,47 @@ test("처음부터 모든 단계가 열려 있고, 다시 와도 기록이 이�
   await expect(page).toHaveURL(/\/$/);
 });
 
+test("절반 속도 연습은 같은 판을 반복해도 저장과 보상을 바꾸지 않는다", async ({
+  page,
+}) => {
+  await page.clock.pauseAt(new Date("2026-12-22T01:01:00Z"));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/antibiotics");
+  await page.clock.runFor(300);
+  const records = () =>
+    page.evaluate(() =>
+      ["antibiotics:progress:v1", "jisong-arcade:record:antibiotics"].map(
+        (key) => localStorage.getItem(key),
+      ),
+    );
+  const before = await records();
+  await page.getByRole("button", { name: /동네 의원/ }).click();
+  await page.getByRole("button", { name: /속도 반으로 연습/ }).click();
+  await page.clock.runFor(700);
+  await expect(page.locator(".label.front")).toHaveCount(0);
+  await page.clock.runFor(2200);
+  const first = await page.locator(".label.front").innerText();
+  await expect(page.locator("#score")).toHaveText("연습 ×0.5");
+  await snap(page, "slow-practice");
+  await page.getByRole("button", { name: "일시정지" }).click();
+  await page.getByRole("button", { name: "처음부터 다시" }).click();
+  await page.clock.runFor(2900);
+  expect(await page.locator(".label.front").innerText()).toBe(first);
+  await playStage(page, 0);
+  await expect(page.getByRole("heading", { name: "연습 끝" })).toBeVisible();
+  expect(await records()).toEqual(before);
+  await page.getByText("같은 판 다시 연습").click();
+  await page.clock.runFor(2900);
+  expect(await page.locator(".label.front").innerText()).toBe(first);
+  await page.clock.runFor(180000);
+  await expect(page.getByRole("heading", { name: "연습 끝" })).toBeVisible();
+  expect(await records()).toEqual(before);
+  await page.getByText("보통 속도로 도전").click();
+  await page.clock.runFor(700);
+  await expect(page.locator("#score")).toHaveText("0");
+  await expect(page.locator(".label.front")).toBeVisible();
+});
+
 test("마지막 단계까지 약 10개로 완주한다", async ({ page }) => {
   await page.goto("/antibiotics");
   await page.clock.runFor(300);
