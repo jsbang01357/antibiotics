@@ -89,9 +89,14 @@ const starText = (n) => "★".repeat(n) + "☆".repeat(3 - n);
 
 function save() {
   write(saveKey, progress);
+  summarize();
+}
+
+function summarize() {
   const cleared = stages.filter((_, i) => starsOf(i)).length;
   write(recordKey, {
     v: 1,
+    milestone: cleared,
     text:
       `${cleared}/${stages.length}단계` +
       (progress.best ? ` · 밤샘 ${progress.best}명` : ""),
@@ -99,6 +104,8 @@ function save() {
     score: [`★ ${totalStars()}/${stages.length * 3}`],
   });
 }
+
+if (totalStars()) summarize();
 
 let onEscape = null;
 function show(nodes, { escape = null, wide = false } = {}) {

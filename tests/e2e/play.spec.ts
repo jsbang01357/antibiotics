@@ -104,7 +104,7 @@ test("처음부터 모든 단계가 열려 있고, 다시 와도 기록이 이�
   const record = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("jisong-arcade:record:antibiotics")!),
   );
-  expect(record).toMatchObject({ v: 1, action: "이어하기" });
+  expect(record).toMatchObject({ v: 1, action: "이어하기", milestone: 1 });
   await page.reload();
   await page.clock.runFor(300);
   await expect(
