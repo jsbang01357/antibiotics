@@ -160,6 +160,12 @@ test("마지막 단계까지 약 10개로 완주한다", async ({ page }) => {
   await page.clock.runFor(300);
   await page.getByRole("button", { name: /감염내과 당직/ }).click();
   await page.getByRole("button", { name: /진료 시작/ }).click();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(page.locator("#hand button")).toHaveCount(10);
+  for (const control of await page.locator("#hand button,#arena,#pause").all())
+    await expect(control).toBeInViewport({ ratio: 0.99 });
+  await snap(page, "antibiotics-wide");
+  await page.setViewportSize({ width: 390, height: 844 });
   await playStage(page, 6, "5-stage7");
   await expect(
     page.getByRole("heading", { name: "오늘 진료 끝!" }),
