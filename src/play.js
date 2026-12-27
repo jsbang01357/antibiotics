@@ -411,6 +411,10 @@ function finish() {
   const wrongHosts = Object.keys(state.hostMistakes);
   const left = Object.keys(progress.weak).length;
   const percent = (n) => Math.round(n * 100) + "%";
+  const targets = [
+    state.hearts < 3 && "체력 3칸 남기기",
+    precision(state) < 0.7 && "1차 약 처방 70% 채우기",
+  ].filter(Boolean);
   const next = stageIndex + 1;
   const last = !night && !review && next === stages.length;
   show([
@@ -428,8 +432,8 @@ function finish() {
       won ? h("div.stars", starText(earned)) : null,
       night && state.cured > before ? h("p", "밤샘 최고 기록!") : null,
       review ? h("p.note", `남은 오답 ${left}종`) : null,
-      won && earned < 3
-        ? h("p.note", "별: 완주 · 체력 3칸 이상 · 1차 약 처방 70% 이상")
+      won && targets.length
+        ? h("p.note", "다음 별 목표 · " + targets.join(" · "))
         : null,
     ),
     h(
@@ -438,7 +442,11 @@ function finish() {
         "dl",
         h("div", h("dt", "점수"), h("dd", state.score.toLocaleString("ko-KR"))),
         h("div", h("dt", "처방 명중률"), h("dd", percent(accuracy(state)))),
-        h("div", h("dt", "1차 약 처방"), h("dd", percent(precision(state)))),
+        h(
+          "div",
+          h("dt", "1차 약 처방"),
+          h("dd", Math.floor(precision(state) * 100 + 1e-9) + "%"),
+        ),
         h("div", h("dt", "최고 연속"), h("dd", String(state.maxCombo))),
       ),
       h(
@@ -449,6 +457,11 @@ function finish() {
         ? h("p.grown", "약이 자랐어요! ", ...grown.map((id) => chip(id)))
         : null,
       wrong.length || wrongHosts.length ? h("h2", "오답 노트") : null,
+      course.retryCases(
+        Object.keys(state.caseMistakes).sort(
+          (a, b) => state.caseMistakes[b] - state.caseMistakes[a],
+        ),
+      ),
       ...wrongHosts.map(hostCard),
       ...wrong.map(([id]) => germCard(id)),
     ),
@@ -750,6 +763,12 @@ document.addEventListener("visibilitychange", () => {
 // An older tab must not submit its copy over another tab's answers.
 let outdated = false;
 window.addEventListener("storage", (event) => {
+  if (event.key === soundKey && event.newValue === "false") {
+    audioOn = false;
+    showSound();
+    void sound?.audio.suspend();
+    return;
+  }
   if (outdated || (event.key !== testKey && event.key !== saveKey)) return;
   outdated = true;
   working = false;

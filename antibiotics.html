@@ -7,6 +7,56 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <title>항생제 키우기 · 지송 오락실</title>
+    <script>
+      // During a rollout, a new page can arrive before its JS or CSS.
+      (() => {
+        const key = "jisong-arcade:retry:" + location.pathname;
+        let failed = false;
+        const watch = ({ target }) => {
+          if (
+            (target instanceof HTMLScriptElement && target.type === "module") ||
+            (target instanceof HTMLLinkElement && target.rel === "stylesheet")
+          )
+            failed = true;
+        };
+        addEventListener("error", watch, true);
+        addEventListener(
+          "load",
+          () => {
+            removeEventListener("error", watch, true);
+            let retry = 0;
+            try {
+              if (!failed) return sessionStorage.removeItem(key);
+              const tries = Number(sessionStorage.getItem(key));
+              if (tries === 0 || tries === 1) {
+                sessionStorage.setItem(key, String(tries + 1));
+                retry = tries === 0 ? 1800 : 4500;
+              }
+            } catch {
+              // Without session storage, only offer a manual retry.
+            }
+            if (!failed) return;
+            const notice = document.createElement("dialog");
+            notice.setAttribute("aria-label", "불러오기 안내");
+            notice.style.cssText =
+              "padding:24px;border-radius:16px;background:#fffaf0;color:#203447;text-align:center;max-width:88vw";
+            notice.textContent = retry
+              ? "새 버전을 불러오는 중이에요."
+              : "화면을 불러오지 못했어요.";
+            const button = document.createElement("button");
+            button.textContent = "다시 불러오기";
+            button.style.cssText =
+              "display:block;margin:14px auto 0;padding:12px;background:#245f58;color:white;border-radius:12px";
+            button.onclick = () => location.reload();
+            notice.append(button);
+            document.body.append(notice);
+            notice.showModal();
+            if (retry) setTimeout(() => location.reload(), retry);
+          },
+          { once: true },
+        );
+      })();
+    </script>
     <link rel="icon" href="/antibiotics/icon.svg" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>

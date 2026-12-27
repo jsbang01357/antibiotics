@@ -64,6 +64,27 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(({ page }) => expect((page as any).errors).toEqual([]));
 
+test("배포 직후 첫 파일이 404이면 새로 불러오고 성공 시 재시도 횟수를 지운다", async ({
+  page,
+}) => {
+  await page.route(
+    "**/antibiotics/assets/antibiotics-*.js",
+    (route) => route.fulfill({ status: 404, body: "not ready" }),
+    { times: 1 },
+  );
+  await page.goto("/antibiotics");
+  const notice = page.getByRole("dialog", { name: "불러오기 안내" });
+  await expect(notice).toContainText("새 버전");
+  await expect(notice).toBeHidden({ timeout: 12000 });
+  await expect(page.locator(".stage").first()).toBeVisible({ timeout: 12000 });
+  await page.waitForLoadState();
+  expect(
+    await page.evaluate(() =>
+      sessionStorage.getItem("jisong-arcade:retry:" + location.pathname),
+    ),
+  ).toBeNull();
+});
+
 test("처음부터 모든 단계가 열려 있고, 다시 와도 기록이 이어진다", async ({
   page,
 }) => {
@@ -117,6 +138,9 @@ test("가만히 있으면 지고 오답 노트가 나온다", async ({ page }) =
   await page.clock.runFor(60000);
   await expect(page.getByText("오답 노트")).toBeVisible();
   await snap(page, "7-lose");
+  await page.getByRole("button", { name: /오답 \d+개 연습하기/ }).click();
+  await expect(page.getByRole("heading", { name: "오답 연습" })).toBeVisible();
+  await expect(page.locator("[data-pick]")).toHaveCount(20);
 });
 
 const answerOf = Object.fromEntries(
@@ -204,6 +228,7 @@ test("사전 문제부터 일주일 뒤 확인까지 코스가 이어진다", as
     await answerCase(page, i < 15 ? "rest" : undefined);
   await expect(page.locator(".strip b").first()).toHaveText(/\/20$/);
   await expect(page.getByText("틀린 증례")).toHaveCount(0);
+  await expect(page.locator(".retry-cases")).toHaveCount(0);
   await expect(page.locator("#content")).not.toContainText("null");
   await snap(page, "13-pre-done");
   await page.getByRole("button", { name: "1단계 시작" }).click();
@@ -250,6 +275,18 @@ test("사전 문제부터 일주일 뒤 확인까지 코스가 이어진다", as
   await expect(page.locator(".stars")).toHaveText(/1[89]\/20/);
   await expect(page.getByText("틀린 증례")).toBeVisible();
   await snap(page, "18-post");
+  const savedCourse = () =>
+    page.evaluate(() => localStorage.getItem("antibiotics:progress:v1"));
+  const original = await savedCourse();
+  const wrong = await page.locator("article").count();
+  await page.getByRole("button", { name: `오답 ${wrong}개 연습하기` }).click();
+  for (let i = 0; i < wrong; i++) {
+    await answerCase(page);
+    await page.getByRole("button", { name: "다음" }).click();
+  }
+  await expect(page.getByText("오답 연습 끝!")).toBeVisible();
+  expect(await savedCourse()).toBe(original);
+  await snap(page, "retry-done");
   await page.clock.fastForward("24:00:00");
   await page.reload();
   await page.clock.runFor(300);
@@ -268,6 +305,7 @@ test("사전 문제부터 일주일 뒤 확인까지 코스가 이어진다", as
   await page.getByRole("button", { name: "시작", exact: true }).click();
   for (let i = 0; i < 20; i++) await answerCase(page);
   await expect(page.locator(".stars")).toHaveText("20/20");
+  await expect(page.locator(".retry-cases")).toHaveCount(0);
 });
 
 test("틀린 균을 모아 복습하고 금기 환자를 안내한다", async ({ page }) => {

@@ -401,6 +401,12 @@ p {
 .quiet {
   background: transparent;
 }
+.retry-cases {
+  background: #ffedaf;
+  color: #27354b;
+  min-height: 44px;
+  font-weight: 800;
+}
 .actions {
   display: flex;
   gap: 8px;

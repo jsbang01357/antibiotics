@@ -83,12 +83,13 @@ export function createCourse(app) {
     );
   }
 
-  function drillScreen(drill, title, finish, practice) {
+  function drillScreen(drill, title, finish, options = {}) {
+    const { practice, unscored } = options;
     const now = question(drill);
     if (!now) return finish(drill);
     const choose = (drug) => {
       const { id, result, done, ok } = answer(drill, drug);
-      if (done) {
+      if (done && !unscored) {
         const { memory } = progress.course;
         progress.course.memory = remember(memory, id, ok, Date.now());
         app.save();
@@ -107,7 +108,7 @@ export function createCourse(app) {
           h("div.scroll", answerCard(items[id])),
           button(
             "다음",
-            () => drillScreen(drill, title, finish, practice),
+            () => drillScreen(drill, title, finish, options),
             "primary",
           ),
         ],
@@ -160,30 +161,50 @@ export function createCourse(app) {
       drill,
       `${unit + 1}단계 익히기`,
       finish,
-      unit === 0 ? { full: false } : undefined,
+      unit === 0 ? { practice: { full: false } } : undefined,
     );
   }
 
-  function review(ids) {
-    drillScreen(createDrill([], ids, seedNow()), "오늘 복습", (drill) => {
-      const missed = Object.keys(drill.missed);
-      app.beep("win");
-      show(
-        [
-          h(
-            "div.title",
-            heading("복습 끝!"),
+  function review(ids, unscored = false) {
+    drillScreen(
+      createDrill([], ids, seedNow()),
+      unscored ? "오답 연습" : "오늘 복습",
+      (drill) => {
+        const missed = Object.keys(drill.missed);
+        app.beep("win");
+        show(
+          [
             h(
-              "p",
-              `${ids.length}개 중 ${ids.length - missed.length}개를 바로 맞혔어요.`,
+              "div.title",
+              heading(unscored ? "오답 연습 끝!" : "복습 끝!"),
+              h(
+                "p",
+                `${ids.length}개 중 ${ids.length - missed.length}개를 바로 맞혔어요.`,
+              ),
+              unscored
+                ? h("p.note", "점수와 다음 복습 날짜는 그대로예요.")
+                : null,
             ),
-          ),
-          h("div.scroll", ...missedCards(missed)),
-          button("목록으로", menu, "primary"),
-        ],
-        { escape: menu },
-      );
-    });
+            h("div.scroll", ...missedCards(missed)),
+            button("목록으로", menu, "primary"),
+          ],
+          { escape: menu },
+        );
+      },
+      { unscored },
+    );
+  }
+
+  function retryCases(ids) {
+    const available = [...new Set(ids)].filter((id) =>
+      Object.hasOwn(items, id),
+    );
+    if (!available.length) return null;
+    return button(
+      `오답 ${available.length}개 연습하기`,
+      () => review(available, true),
+      "retry-cases",
+    );
   }
 
   function test(name) {
@@ -266,6 +287,7 @@ export function createCourse(app) {
           : h(
               "div.scroll",
               h("h2", "틀린 증례"),
+              retryCases(wrong.map(({ id }) => id)),
               ...wrong.map(({ id, text, drug }) =>
                 h(
                   "article",
@@ -369,5 +391,5 @@ export function createCourse(app) {
     );
   }
 
-  return { card, learn, review, test, testOpen };
+  return { card, learn, review, retryCases, test, testOpen };
 }

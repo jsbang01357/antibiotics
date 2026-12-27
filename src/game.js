@@ -71,6 +71,7 @@ export function createGame(stage, { seed = 1, mastery = {}, known = {} } = {}) {
     escaped: 0,
     exactShots: 0,
     mistakes: {}, // germ id -> count
+    caseMistakes: {}, // exact germ and host pairs in this round only
     hostMistakes: {}, // host id -> count
     cures: {}, // germ id -> count
     sure: {}, // germ id -> cures with a preferred drug
@@ -276,8 +277,10 @@ export const canFire = (state, id) =>
   (state.ready[id] || 0) <= state.time &&
   (state.locked[id] || 0) <= state.time;
 
-function note(state, germ) {
+function note(state, { germ, host }) {
   state.mistakes[germ] = (state.mistakes[germ] || 0) + 1;
+  const id = host ? `${germ}:${host}` : germ;
+  state.caseMistakes[id] = (state.caseMistakes[id] || 0) + 1;
 }
 
 /** One press hits every germ on screen that the drug covers. */
@@ -304,12 +307,12 @@ export function fire(state, id) {
   for (const entry of hurts) entry.y = Math.max(0, entry.y - 0.16);
   for (const entry of angry) {
     entry.boost = Math.min(2.6, entry.boost * 1.6);
-    note(state, entry.germ);
+    note(state, entry);
   }
   for (const entry of refused) {
     entry.boost = Math.min(2.6, entry.boost * 1.35);
     state.hostMistakes[entry.host] = (state.hostMistakes[entry.host] || 0) + 1;
-    note(state, entry.germ);
+    note(state, entry);
   }
   state.field = state.field.filter((entry) => !kills.includes(entry));
   const fits = (entry) =>
@@ -337,7 +340,7 @@ export function fire(state, id) {
     state.stunned = state.time + stunTime;
     if (!angry.includes(target) && !refused.includes(target)) {
       target.boost = Math.min(2.6, target.boost * 1.35);
-      note(state, target.germ);
+      note(state, target);
     }
   } else if (kills.length) {
     if (refused.length) state.combo = 0;
@@ -431,7 +434,7 @@ export function tick(state) {
     state.escaped++;
     state.hearts--;
     state.combo = 0;
-    note(state, entry.germ);
+    note(state, entry);
     state.events.push({ type: "hurt", entry });
   }
   if (state.hearts <= 0) {
