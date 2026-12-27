@@ -178,6 +178,28 @@ describe("drill", () => {
 });
 
 describe("schedule", () => {
+  it("손상된 복습 간격만 내일부터 다시 시작한다", () => {
+    const broken = { mrsa: { level: "2" }, mssa: { level: 1, due: now } };
+    const fixed = learn.remember(broken, "mrsa", true, now);
+    expect(fixed.mrsa).toEqual(learn.remember({}, "mrsa", true, now).mrsa);
+    expect(fixed.mssa).toEqual(broken.mssa);
+  });
+  it("같은 날짜는 한 줄로 합치고 이미 복습한 문제는 이어서 풀지 않는다", () => {
+    const [a, b, c] = units[0];
+    const memory = {
+      [a]: { due: now - 1 },
+      [b]: { due: now + day },
+      [c]: { due: now + day + 1000 },
+      unknown: { due: now + day },
+    };
+    const future = learn.reviewDays(memory, now);
+    expect(future).toHaveLength(1);
+    expect(new Set(future[0][1])).toEqual(new Set([b, c]));
+    const review = learn.createDrill([], [a], 1);
+    expect(learn.pendingReview({ memory, review }, now)).toEqual(review);
+    memory[a].due = now + day;
+    expect(learn.pendingReview({ memory, review }, now)).toBeNull();
+  });
   it("waits 1, 7, 21 days and starts over after a miss", () => {
     let memory: any = learn.remember({}, "mrsa", true, now);
     const wait = () => Math.round((memory.mrsa.due - now) / day);

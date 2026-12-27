@@ -34,7 +34,7 @@ export function createDrill(fresh, review = [], seed = 1) {
 }
 
 /** Reject just this unit if its cases changed or its saved queue is damaged. */
-export function readDrill(value, fresh) {
+export function readDrill(value, fresh, maxReview = 4) {
   if (
     !value ||
     !Array.isArray(value.queue) ||
@@ -53,7 +53,7 @@ export function readDrill(value, fresh) {
   const pending = new Set(queue);
   if (
     pending.size !== queue.length ||
-    ids.length > fresh.length + 4 ||
+    ids.length > fresh.length + maxReview ||
     !fresh.every((id) => Object.hasOwn(left, id)) ||
     !queue.every((id) => typeof id === "string" && Object.hasOwn(left, id)) ||
     !ids.every(
@@ -118,14 +118,41 @@ export const remaining = (drill) =>
 /** Moves an item to its next review day, or back to tomorrow if it was missed. */
 export function remember(memory, id, ok, now) {
   const old = memory[id];
-  const level = old && ok ? Math.min(waits.length - 1, old.level + 1) : 0;
+  const level =
+    ok &&
+    Number.isInteger(old?.level) &&
+    old.level >= 0 &&
+    old.level < waits.length
+      ? Math.min(waits.length - 1, old.level + 1)
+      : 0;
   return { ...memory, [id]: { level, due: midnight(now, waits[level]) } };
 }
 
 export const dueItems = (memory, now) =>
   Object.keys(items)
-    .filter((id) => memory[id]?.due <= now)
+    .filter((id) => Number.isFinite(memory[id]?.due) && memory[id].due <= now)
     .sort((a, b) => memory[a].due - memory[b].due);
+
+/** Fold overdue work into today's pile. Use local calendar dates, just like remember(). */
+export function reviewDays(memory, now) {
+  const days = new Map();
+  for (const id of Object.keys(items)) {
+    const due = memory[id]?.due;
+    if (!Number.isFinite(due) || due <= now) continue;
+    const date = midnight(due, 0);
+    if (!Number.isFinite(date)) continue;
+    if (!days.has(date)) days.set(date, []);
+    days.get(date).push(id);
+  }
+  return [...days].sort(([a], [b]) => a - b);
+}
+
+export function pendingReview(course, now) {
+  const draft = readDrill(course.review, [], 20);
+  if (!draft) return null;
+  const due = new Set(dueItems(course.memory, now));
+  return draft.queue.every((id) => due.has(id)) ? draft : null;
+}
 
 /** Earlier items to mix into a new unit: the ones missed in play come first. */
 export function warmups(memory, weak, skip, count = 4) {

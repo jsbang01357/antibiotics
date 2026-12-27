@@ -67,6 +67,7 @@ const progress = {
     drills: units.map((unit, i) => readDrill(saved?.course?.drills?.[i], unit)),
     learned: stages.map((_, i) => saved?.course?.learned?.[i] === true),
     memory: { ...object(saved?.course?.memory) },
+    review: readDrill(saved?.course?.review, [], 20),
     seconds: Number(saved?.course?.seconds) || 0,
   },
 };
@@ -230,6 +231,7 @@ function menu() {
       "div.actions",
       homeLink(),
       button("세균과 약 도감", () => book(menu), "quiet"),
+      button("복습 일정", course.schedule, "quiet"),
     ),
   ]);
 }

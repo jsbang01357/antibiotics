@@ -5,11 +5,14 @@ import {
   answer,
   createDrill,
   createTest,
+  dueItems,
   nextStep,
+  pendingReview,
   question,
   readTest,
   remaining,
   remember,
+  reviewDays,
   retestAt,
   scoreTest,
   testNames,
@@ -108,8 +111,10 @@ export function createCourse(app) {
         const finished = !drill.queue.length;
         progress.course.drills[unit] = finished ? null : drill;
         if (finished) progress.course.learned[unit] = true;
+      } else if (!unscored) {
+        progress.course.review = drill.queue.length ? drill : null;
       }
-      if (unit !== undefined || (done && !unscored)) app.save();
+      if (!unscored) app.save();
       app.beep(result === "first" ? "exact" : "miss");
       const [verdict, kind] = verdicts[result];
       show(
@@ -133,7 +138,7 @@ export function createCourse(app) {
     };
     // Other units can be mixed into a first-stage drill as warmups.
     ask(title, `남은 ${remaining(drill)}`, now.text, choose, {
-      resumable: unit !== undefined,
+      resumable: !unscored,
       practice: units[0].includes(now.id) ? practice : undefined,
     });
   }
@@ -182,10 +187,14 @@ export function createCourse(app) {
     });
   }
 
-  function review(ids, unscored = false) {
+  function review(ids, practiceTitle = null) {
+    const unscored = practiceTitle !== null;
+    const draft = !unscored && pendingReview(progress.course, Date.now());
+    const round = draft || createDrill([], ids, seedNow());
+    const total = Object.keys(round.left).length;
     drillScreen(
-      createDrill([], ids, seedNow()),
-      unscored ? "오답 연습" : "오늘 복습",
+      round,
+      practiceTitle ?? "오늘 복습",
       (drill) => {
         const missed = Object.keys(drill.missed);
         app.beep("win");
@@ -193,16 +202,17 @@ export function createCourse(app) {
           [
             h(
               "div.title",
-              heading(unscored ? "오답 연습 끝!" : "복습 끝!"),
+              heading(unscored ? practiceTitle + " 끝!" : "복습 끝!"),
               h(
                 "p",
-                `${ids.length}개 중 ${ids.length - missed.length}개를 바로 맞혔어요.`,
+                `${total}개 중 ${total - missed.length}개를 바로 맞혔어요.`,
               ),
               unscored
                 ? h("p.note", "점수와 다음 복습 날짜는 그대로예요.")
                 : null,
             ),
             h("div.scroll", ...missedCards(missed)),
+            retryCases(missed, "이번 "),
             button("목록으로", menu, "primary"),
           ],
           { escape: menu },
@@ -219,7 +229,7 @@ export function createCourse(app) {
     if (!available.length) return null;
     return button(
       `${prefix}오답 ${available.length}개 연습하기`,
-      () => review(available, true),
+      () => review(available, "오답 연습"),
       "retry-cases",
     );
   }
@@ -369,6 +379,65 @@ export function createCourse(app) {
         ? progress.course.learned.every(Boolean)
         : Boolean(tests.post) && Date.now() >= retestAt(tests.post.at)));
 
+  function todayLabel(ids) {
+    const draft = pendingReview(progress.course, Date.now());
+    return draft
+      ? `복습 이어서 · 남은 ${remaining(draft)}개`
+      : `오늘 복습 ${ids.length}개`;
+  }
+
+  function schedule() {
+    const now = Date.now();
+    const { memory } = progress.course;
+    const due = dueItems(memory, now);
+    const next = due.slice(0, 20);
+    const days = reviewDays(memory, now);
+    const total = days.reduce((sum, [, ids]) => sum + ids.length, due.length);
+    show(
+      [
+        h(
+          "div.title",
+          heading("복습 일정"),
+          h(
+            "p",
+            total
+              ? `익힌 증례 ${total}개 · 오늘까지 ${due.length}개`
+              : "단계에서 증례를 익히면 다음 복습 날짜가 생겨요.",
+          ),
+        ),
+        next.length
+          ? button(todayLabel(next), () => review(next), "primary")
+          : null,
+        due.length > 20 ? h("p.note", "한 번에 20개씩 풀어요.") : null,
+        h(
+          "div.scroll",
+          ...days.map(([date, ids]) =>
+            h(
+              "article.schedule",
+              h(
+                "div.line",
+                h("strong", dateText(date)),
+                h("b", `${ids.length}개`),
+              ),
+              h(
+                "p",
+                [...new Set(ids.map((id) => germs[items[id].germ].name))].join(
+                  " · ",
+                ),
+              ),
+              button("미리 풀기", () => review(ids, "미리 풀기"), "quiet"),
+            ),
+          ),
+        ),
+        days.length
+          ? h("p.note", "미리 풀어도 점수와 복습 날짜는 바뀌지 않아요.")
+          : null,
+        button("목록으로", menu, "quiet"),
+      ],
+      { escape: menu },
+    );
+  }
+
   /** The top of the menu: one button for whatever comes next. */
   function card() {
     const resume =
@@ -384,7 +453,7 @@ export function createCourse(app) {
           : `${titles[now.name]} 20개`,
         () => test(now.name),
       ],
-      review: () => [`오늘 복습 ${now.ids.length}개`, () => review(now.ids)],
+      review: () => [todayLabel(now.ids), () => review(now.ids)],
       learn: () =>
         progress.course.drills[now.unit]
           ? [
@@ -414,5 +483,5 @@ export function createCourse(app) {
     );
   }
 
-  return { card, learn, review, retryCases, test, testOpen };
+  return { card, learn, review, retryCases, test, testOpen, schedule };
 }

@@ -300,6 +300,61 @@ test("익히기 중 틀린 뒤 목록과 새로고침을 거쳐도 순서와 오
   expect((await saved()).learned[0]).toBe(true);
 });
 
+test("복습 일정의 미리 풀기는 저장하지 않고 오늘 틀린 문제는 새로고침해도 다시 묻는다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/antibiotics");
+  await page.evaluate(() => {
+    const now = Date.now();
+    localStorage.setItem(
+      "antibiotics:progress:v1",
+      JSON.stringify({
+        course: {
+          learned: [true],
+          memory: {
+            pyogenes: { level: 2, due: now - 5000 },
+            mssa: { level: 1, due: now + 86400000 },
+          },
+        },
+      }),
+    );
+  });
+  const course = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem("antibiotics:progress:v1")!).course,
+    );
+  await page.reload();
+  await page.clock.runFor(300);
+  const before = await course();
+  await page.getByRole("button", { name: "복습 일정" }).click();
+  await expect(page.locator(".schedule")).toHaveCount(1);
+  await snap(page, "calendar");
+  await page.getByRole("button", { name: "미리 풀기" }).click();
+  await answerCase(page);
+  await page.getByRole("button", { name: "다음" }).click();
+  await expect(
+    page.getByRole("heading", { name: "미리 풀기 끝!" }),
+  ).toBeVisible();
+  expect(await course()).toEqual(before);
+  await page.getByRole("button", { name: "목록으로" }).click();
+  await page.getByRole("button", { name: "오늘 복습 1개" }).click();
+  await answerCase(page, "lzd");
+  await page.reload();
+  await page.clock.runFor(300);
+  await page.getByRole("button", { name: "복습 이어서 · 남은 2개" }).click();
+  for (let i = 0; i < 2; i++) {
+    await answerCase(page);
+    await page.getByRole("button", { name: "다음" }).click();
+  }
+  await expect(page.getByText("1개 중 0개를 바로 맞혔어요.")).toBeVisible();
+  expect((await course()).memory.pyogenes.level).toBe(0);
+  expect((await course()).review).toBeNull();
+  await expect(
+    page.getByRole("button", { name: "이번 오답 1개 연습하기" }),
+  ).toBeVisible();
+});
+
 test("사전 문제부터 일주일 뒤 확인까지 코스가 이어진다", async ({ page }) => {
   await page.goto("/antibiotics");
   await page.clock.runFor(300);
