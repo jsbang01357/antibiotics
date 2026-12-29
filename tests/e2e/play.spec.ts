@@ -148,6 +148,21 @@ test("일시정지에서 다음 별까지 남은 횟수와 명중 수를 가로�
   await snap(page, "star-check");
   await page.getByText("계속하기").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await playStage(
+    page,
+    0,
+    "",
+    async () => await page.locator("#score.toured").isVisible(),
+  );
+  await expect(page.locator("#score")).toHaveText("한 바퀴 ✓");
+  await expect(page.locator("#feedback")).toContainText("딱 맞는 처방");
+  await snap(page, "tour-shot");
+  await pause.click();
+  await expect(page.locator(".star-progress")).toContainText("오늘 한 바퀴");
+  await page.getByText("계속하기").click();
+  await page.clock.runFor(3500);
+  await expect(page.locator("#score")).toHaveText(/^[\d,]+$/);
 });
 
 test("절반 속도 연습은 같은 판을 반복해도 저장과 보상을 바꾸지 않는다", async ({

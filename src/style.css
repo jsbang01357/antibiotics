@@ -113,6 +113,12 @@ h1,
 #score {
   text-align: right;
 }
+#score.toured {
+  color: #ffdf69;
+  font-weight: 800;
+  white-space: nowrap;
+  font-size: 13px;
+}
 .gauge {
   gap: 8px;
   font-size: 12px;

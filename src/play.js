@@ -77,7 +77,7 @@ let sound = null;
 let state = null;
 let stageIndex = 0;
 let slowPractice = false;
-let toured = false;
+let tourAt = null;
 let roundSeed = 0;
 let paused = true;
 let working = false; // Counts study time everywhere but on the menu.
@@ -434,6 +434,7 @@ function starProgress() {
       `명중 ${state.goodShots}번 중 딱 맞는 처방 ${state.exactShots}번`,
     ),
     h("b", hint),
+    tourAt !== null ? h("span", "오늘 한 바퀴 ✓") : null,
   );
 }
 
@@ -585,7 +586,7 @@ function finish() {
         "p.note",
         `처방 ${state.shots}번 중 ${state.goodShots}번 명중 · 딱 맞는 처방 ${state.exactShots}번 · 놓친 균 ${state.escaped}마리`,
       ),
-      toured ? h("p.note", "딱 맞는 처방 3번 · 오늘 한 바퀴 ✓") : null,
+      tourAt !== null ? h("p.note", "딱 맞는 처방 3번 · 오늘 한 바퀴 ✓") : null,
       grown.length
         ? h("p.grown", "약이 자랐어요! ", ...grown.map((id) => chip(id)))
         : null,
@@ -623,7 +624,7 @@ function start(i, slow = false, seed = (Math.random() * 2 ** 32) >>> 0) {
   wakeSound();
   working = true;
   slowPractice = slow;
-  toured = false;
+  tourAt = null;
   roundSeed = seed;
   stageIndex = i;
   state = createGame(i === -1 ? endless : i === -2 ? practice : stages[i], {
@@ -723,7 +724,7 @@ function handleEvents() {
         const today = Math.floor((Date.now() + 9 * 3600000) / 86400000);
         if (read(key) !== today) {
           write(key, today);
-          toured = read(key) === today;
+          if (read(key) === today) tourAt = state.time;
         }
       }
     }
@@ -838,13 +839,19 @@ function hud() {
   el("hearts").setAttribute("aria-label", `체력 ${maxHearts}칸 중 ${hearts}칸`);
   const goal = state?.stage.endless ? "" : `/${state?.stage.goal ?? 0}`;
   setText(el("cured"), state ? `완치 ${state.cured}${goal}` : "항생제 키우기");
+  // Keep the explanation of the shot visible, even on the smallest screens.
+  const tourNow = tourAt !== null && state && state.time - tourAt < 3;
+  const score = el("score");
+  score.classList.toggle("toured", Boolean(tourNow));
   setText(
-    el("score"),
-    slowPractice
-      ? "연습 ×0.5"
-      : state
-        ? state.score.toLocaleString("ko-KR")
-        : "",
+    score,
+    tourNow
+      ? "한 바퀴 ✓"
+      : slowPractice
+        ? "연습 ×0.5"
+        : state
+          ? state.score.toLocaleString("ko-KR")
+          : "",
   );
   const gauge = state?.gauge ?? 0;
   el("gauge").querySelector("i").style.width = gauge + "%";
