@@ -97,6 +97,20 @@ describe("spectrum table", () => {
 });
 
 describe("rules", () => {
+  it("70% 별까지 남은 최소 횟수와 실제 별 판정이 일치한다", () => {
+    for (let goodShots = 0; goodShots <= 60; goodShots++) {
+      for (let exactShots = 0; exactShots <= goodShots; exactShots++) {
+        const n = game.exactNeeded({ goodShots, exactShots });
+        const ratio = (add: number) =>
+          (exactShots + add) / (goodShots + add) || 0;
+        expect(ratio(n)).toBeGreaterThanOrEqual(0.7);
+        if (n > 0) expect(ratio(n - 1)).toBeLessThan(0.7);
+        expect(
+          game.stars({ goodShots, exactShots, finished: "win", hearts: 3 }),
+        ).toBe(n === 0 ? 3 : 2);
+      }
+    }
+  });
   it("hits every covered germ with one drug", () => {
     const shot = game.fire(
       field(["mssa", "ecoli", "mrsa"], ["cefaz", "vanc"]),

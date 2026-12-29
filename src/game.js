@@ -461,8 +461,15 @@ export const accuracy = (state) =>
 export const precision = (state) =>
   state.goodShots ? state.exactShots / state.goodShots : 0;
 
+// Solve (exact + n) / (good + n) >= 7 / 10 without rounding the display.
+export function exactNeeded({ goodShots, exactShots }) {
+  return goodShots
+    ? Math.max(0, Math.ceil((7 * goodShots - 10 * exactShots) / 3))
+    : 1;
+}
+
 /** One star each for surviving, for keeping 3 hearts, and for first-line drugs. */
 export function stars(state) {
   if (state.finished !== "win") return 0;
-  return 1 + (state.hearts >= 3) + (precision(state) >= 0.7);
+  return 1 + (state.hearts >= 3) + (exactNeeded(state) === 0);
 }

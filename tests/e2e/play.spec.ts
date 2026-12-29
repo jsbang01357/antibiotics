@@ -97,10 +97,20 @@ test("처음부터 모든 단계가 열려 있고, 다시 와도 기록이 이�
   await snap(page, "2-brief");
   await page.getByRole("button", { name: /진료 시작/ }).click();
   await playStage(page, 0, "3-stage1");
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("jisong-arcade:tour:v1:antibiotics"),
+    ),
+  ).toBe(
+    await page.evaluate(() =>
+      String(Math.floor((Date.now() + 32400000) / 86400000)),
+    ),
+  );
   await expect(
     page.getByRole("heading", { name: "오늘 진료 끝!" }),
   ).toBeVisible();
   await snap(page, "4-result");
+  await expect(page.getByText(/오늘 한 바퀴/)).toBeVisible();
   const record = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("jisong-arcade:record:antibiotics")!),
   );
@@ -112,6 +122,32 @@ test("처음부터 모든 단계가 열려 있고, 다시 와도 기록이 이�
   ).toBeVisible();
   await page.getByRole("link", { name: "오락실 홈" }).click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("일시정지에서 다음 별까지 남은 횟수와 명중 수를 가로로도 확인한다", async ({
+  page,
+}) => {
+  await page.goto("/antibiotics");
+  await page.getByRole("button", { name: /동네 의원/ }).click();
+  await page.getByRole("button", { name: /진료 시작/ }).click();
+  const pause = page.getByRole("button", { name: "일시정지" });
+  await pause.click();
+  await expect(page.locator(".star-progress")).toContainText("1번 더");
+  await page.getByText("계속하기").click();
+  await playStage(
+    page,
+    0,
+    "",
+    async () => await page.locator("#combo").isVisible(),
+  );
+  await pause.click();
+  await expect(page.locator(".star-progress")).toContainText("70% 달성 중");
+  await page.setViewportSize({ width: 568, height: 320 });
+  for (const button of await page.getByRole("dialog").getByRole("button").all())
+    await expect(button).toBeInViewport({ ratio: 1 });
+  await snap(page, "star-check");
+  await page.getByText("계속하기").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("절반 속도 연습은 같은 판을 반복해도 저장과 보상을 바꾸지 않는다", async ({
@@ -142,6 +178,11 @@ test("절반 속도 연습은 같은 판을 반복해도 저장과 보상을 바
   expect(await page.locator(".label.front").innerText()).toBe(first);
   await playStage(page, 0);
   await expect(page.getByRole("heading", { name: "연습 끝" })).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("jisong-arcade:tour:v1:antibiotics"),
+    ),
+  ).toBeNull();
   expect(await records()).toEqual(before);
   await page.getByText("같은 판 다시 연습").click();
   await page.clock.runFor(2900);

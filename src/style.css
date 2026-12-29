@@ -334,6 +334,35 @@ dialog::backdrop {
 .title {
   text-align: center;
 }
+.star-progress {
+  display: grid;
+  gap: 5px;
+  padding: 13px;
+  border-radius: 12px;
+  background: #e0f2df;
+  font-size: 14px;
+  text-align: center;
+  word-break: keep-all;
+}
+.star-progress b {
+  color: #16634d;
+}
+@media (min-width: 500px) and (max-height: 420px) {
+  #content:has(.star-progress) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    padding: 10px;
+  }
+  #content:has(.star-progress) h1,
+  .star-progress {
+    grid-column: 1/-1;
+  }
+  .star-progress {
+    padding: 7px;
+    gap: 2px;
+  }
+}
 h1 {
   margin: 0;
   font-size: 25px;

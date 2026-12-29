@@ -8,6 +8,7 @@ import {
   choosePerk,
   cooldown,
   createGame,
+  exactNeeded,
   fire,
   front,
   masteryLevel,
@@ -76,6 +77,7 @@ let sound = null;
 let state = null;
 let stageIndex = 0;
 let slowPractice = false;
+let toured = false;
 let roundSeed = 0;
 let paused = true;
 let working = false; // Counts study time everywhere but on the menu.
@@ -412,12 +414,36 @@ function book(back) {
   );
 }
 
+function starProgress() {
+  if (stageIndex < 0 || slowPractice) return null;
+  const needed = exactNeeded(state);
+  const remaining = state.stage.goal - state.cured;
+  const hint = !needed
+    ? "70% 달성 중"
+    : needed > remaining
+      ? "다음 판에 70% 도전"
+      : `앞으로 ${needed}번 더 딱 맞히면 70% 이상`;
+  return h(
+    "div.star-progress",
+    h(
+      "strong",
+      `완치 ${state.cured}/${state.stage.goal}명 · 체력 ${state.hearts}/${maxHearts}칸`,
+    ),
+    h(
+      "span",
+      `명중 ${state.goodShots}번 중 딱 맞는 처방 ${state.exactShots}번`,
+    ),
+    h("b", hint),
+  );
+}
+
 function pause() {
   if (!state || paused) return;
   working = false;
   show(
     [
       heading(slowPractice ? "연습 잠깐 멈춤" : "잠깐 멈춤"),
+      starProgress(),
       button("계속하기", resume, "primary"),
       button(
         "도감 보기",
@@ -519,7 +545,7 @@ function finish() {
   const percent = (n) => Math.round(n * 100) + "%";
   const targets = [
     state.hearts < 3 && "체력 3칸 남기기",
-    precision(state) < 0.7 && "1차 약 처방 70% 채우기",
+    exactNeeded(state) > 0 && "1차 약 처방 70% 채우기",
   ].filter(Boolean);
   const next = stageIndex + 1;
   const last = !night && !review && next === stages.length;
@@ -557,8 +583,9 @@ function finish() {
       ),
       h(
         "p.note",
-        `처방 ${state.shots}번 중 ${state.goodShots}번 명중 · 놓친 균 ${state.escaped}마리`,
+        `처방 ${state.shots}번 중 ${state.goodShots}번 명중 · 딱 맞는 처방 ${state.exactShots}번 · 놓친 균 ${state.escaped}마리`,
       ),
+      toured ? h("p.note", "딱 맞는 처방 3번 · 오늘 한 바퀴 ✓") : null,
       grown.length
         ? h("p.grown", "약이 자랐어요! ", ...grown.map((id) => chip(id)))
         : null,
@@ -596,6 +623,7 @@ function start(i, slow = false, seed = (Math.random() * 2 ** 32) >>> 0) {
   wakeSound();
   working = true;
   slowPractice = slow;
+  toured = false;
   roundSeed = seed;
   stageIndex = i;
   state = createGame(i === -1 ? endless : i === -2 ? practice : stages[i], {
@@ -682,7 +710,23 @@ function handleEvents() {
         "bad",
       );
     }
-    if (event.type === "fire") explain(event);
+    if (event.type === "fire") {
+      explain(event);
+      if (
+        !outdated &&
+        !slowPractice &&
+        stageIndex >= 0 &&
+        event.exact &&
+        state.exactShots === 3
+      ) {
+        const key = "jisong-arcade:tour:v1:antibiotics";
+        const today = Math.floor((Date.now() + 9 * 3600000) / 86400000);
+        if (read(key) !== today) {
+          write(key, today);
+          toured = read(key) === today;
+        }
+      }
+    }
   }
   if (state.finished) {
     paused = true;
