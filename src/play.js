@@ -1,4 +1,12 @@
-import { drugs, endless, germs, hosts, preferred, stages } from "./data.js";
+import {
+  banned,
+  drugs,
+  endless,
+  germs,
+  hosts,
+  preferred,
+  stages,
+} from "./data.js";
 import { items, units } from "./cases.js";
 import { createCourse } from "./course.js";
 import { readDrill, remaining } from "./learn.js";
@@ -375,18 +383,41 @@ function book(back) {
   search.setAttribute("aria-label", search.placeholder);
   search.autocomplete = "off";
   const key = (text) => text.toLowerCase().replace(/[\s.\-/]/g, "");
+  const stageGerms =
+    state && stageIndex >= 0 ? new Set(state.stage.germs) : null;
+  const stageDrugs = state && stageIndex >= 0 ? new Set(state.hand) : null;
+  const stageHosts =
+    state && stageIndex >= 0 ? new Set(state.stage.hosts?.list ?? []) : null;
+  let stageOnly = false;
   const index = Object.entries(pages).map(([name, make]) => ({
     name,
-    cards: make().map((node) => ({ node, text: key(node.textContent) })),
+    cards: make().map((node, idx) => {
+      const id =
+        name === "세균"
+          ? Object.keys(germs)[idx]
+          : name === "약장"
+            ? Object.keys(drugs)[idx]
+            : Object.keys(hosts)[idx];
+      const inStage =
+        name === "세균"
+          ? !stageGerms || stageGerms.has(id)
+          : name === "약장"
+            ? !stageDrugs || stageDrugs.has(id)
+            : !stageHosts || stageHosts.has(id);
+      return { node, text: key(node.textContent), inStage };
+    }),
   }));
   let current = "세균";
   function open(name) {
     current = name;
     const query = key(search.value);
     index.forEach(({ name: label, cards }, i) => {
-      const matches = cards.filter((card) => card.text.includes(query));
+      const matches = cards.filter(
+        (card) => (!stageOnly || card.inStage) && card.text.includes(query),
+      );
       const tab = tabs.children[i];
-      tab.textContent = query ? `${label} ${matches.length}` : label;
+      tab.textContent =
+        query || stageOnly ? `${label} ${matches.length}` : label;
       tab.setAttribute("aria-pressed", String(label === name));
       if (label === name) {
         body.replaceChildren(...matches.map((card) => card.node));
@@ -400,13 +431,26 @@ function book(back) {
   tabs.append(
     ...Object.keys(pages).map((name) => button(name, () => open(name))),
   );
+  const filterBtn =
+    stageGerms
+      ? button(
+          "이번 단계만",
+          () => {
+            stageOnly = !stageOnly;
+            filterBtn.setAttribute("aria-pressed", String(stageOnly));
+            open(current);
+          },
+          "quiet",
+        )
+      : null;
+  if (filterBtn) filterBtn.setAttribute("aria-pressed", "false");
   open("세균");
   show(
     [
       heading("도감"),
       h("p.note", "진한 약이 1차예요. 맞게 쓴 횟수만큼 약이 자라요."),
       search,
-      tabs,
+      filterBtn ? h("div.line", tabs, filterBtn) : tabs,
       body,
       button("닫기", back, "primary"),
     ],
@@ -819,6 +863,11 @@ function drawLabels() {
     const [x, y] = scene.place(entry);
     node.style.left = Math.min(83, Math.max(17, x)) + "%";
     node.style.top = y + "%";
+    if (entry.hidden && entry.revealAt) {
+      const left = Math.max(1, Math.ceil(entry.revealAt - state.time));
+      setText(node.querySelector("strong"), `배양 중… ${left}초`);
+    }
+    node.classList.toggle("damaged", entry.hp === 1);
     node.classList.toggle("front", entry === target);
     node.classList.toggle("danger", entry.y > 0.65);
   }
@@ -865,13 +914,18 @@ function hud() {
     state.perks.culture && target && target.y > 0.5
       ? preferred(target.germ, state.hand, target.host)[0]
       : null;
+  const hasVolatile = state.field.some((entry) => germs[entry.germ].volatile);
   for (const [id, node] of buttons) {
     const lock = (state.locked[id] || 0) - state.time;
     const wait = (state.ready[id] || 0) - state.time;
     const part = lock > 0 ? 1 : Math.max(0, wait / cooldown(state, id));
+    const caution =
+      (hasVolatile && id !== "rest") ||
+      state.field.some((entry) => entry.host && banned(id, entry.host));
     node.style.setProperty("--wait", Math.min(1, part));
     node.classList.toggle("locked", lock > 0);
     node.classList.toggle("hint", id === hint);
+    node.classList.toggle("caution", caution && lock <= 0);
     node.setAttribute("aria-disabled", lock > 0 || wait > 0);
     setText(
       node.querySelector("em"),

@@ -1,5 +1,5 @@
 import { grade, items, right, units } from "./cases.js";
-import { drugs, germs, hosts, stages } from "./data.js";
+import { cover, drugs, germs, hosts, stages } from "./data.js";
 import { answerCard, button, h, heading } from "./dom.js";
 import {
   answer,
@@ -117,6 +117,18 @@ export function createCourse(app) {
       if (!unscored) app.save();
       app.beep(result === "first" ? "exact" : "miss");
       const [verdict, kind] = verdicts[result];
+      const item = items[id];
+      const why =
+        result === "banned" && item.host
+          ? hosts[item.host].tip
+          : result === "other"
+            ? cover(drug, item.germ) === 1
+              ? "일부 균주·대체 약이라 두 번 맞혀야 하고 내성이 빨리 차요."
+              : `듣긴 하지만 내성 부담(${drugs[drug].cost})이 크거나 1차 약이 따로 있어요.`
+            : result === "none"
+              ? `${drugs[drug].group} 계열은 이 균(${germs[item.germ].look})에 듣지 않아요.`
+              : null;
+      const advance = () => drillScreen(drill, title, finish, options);
       show(
         [
           h(
@@ -126,12 +138,9 @@ export function createCourse(app) {
           ),
           h("p.case", now.text),
           h(`p.verdict.${kind}`, `${drugs[drug].name} — ${verdict}`),
-          h("div.scroll", answerCard(items[id])),
-          button(
-            "다음",
-            () => drillScreen(drill, title, finish, options),
-            "primary",
-          ),
+          why ? h("p.note", why) : null,
+          h("div.scroll", answerCard(item)),
+          button("다음", advance, "primary"),
         ],
         { escape: menu, wide: true },
       );

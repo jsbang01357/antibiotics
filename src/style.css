@@ -803,3 +803,12 @@ button.practice {
   text-decoration: none;
   white-space: nowrap;
 }
+
+.label.damaged strong::after {
+  content: " · 1/2";
+  color: #b45309;
+}
+.drug-key.caution {
+  outline: 2px dashed #dc2626;
+  outline-offset: -3px;
+}
